@@ -37,7 +37,7 @@ The agent installs the CLI, registers the MCP server with every agent on your ma
 <summary>Or do it yourself (four commands)</summary>
 
 ```bash
-npm install -g forkline
+npm install -g github:Init-Blank-Studio/forkline
 forkline setup            # registers the MCP server with Claude Code, Codex, Gemini CLI / Antigravity and Cursor (backs up configs; --dry-run to preview)
 cd your-project
 forkline init             # creates .forkline/ and adds the protocol to CLAUDE.md + AGENTS.md (--all adds GEMINI.md)

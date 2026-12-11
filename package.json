@@ -73,8 +73,7 @@
     ],
     "win": {
       "target": [
-        "nsis",
-        "portable"
+        "nsis"
       ]
     },
     "nsis": {
@@ -89,13 +88,10 @@
     },
     "linux": {
       "target": [
-        "AppImage",
-        "deb"
+        "AppImage"
       ],
       "category": "Development"
     },
-    "publish": {
-      "provider": "github"
-    }
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}"
   }
 }

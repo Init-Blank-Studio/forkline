@@ -10,14 +10,10 @@ lost across compacts, sessions and agents. Data lives only in the project's `.fo
 ## 1. Install the CLI (once per machine)
 
 ```bash
-npm install -g forkline
-```
-
-If the package is not on npm yet, install from GitHub instead:
-
-```bash
 npm install -g github:Init-Blank-Studio/forkline
 ```
+
+(To update later, run the same command again.)
 
 Check: `forkline --version` prints a version. Requires Node.js 18+ (Antigravity history import needs Node 22.5+).
 

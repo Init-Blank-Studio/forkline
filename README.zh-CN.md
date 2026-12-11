@@ -32,7 +32,7 @@ Forkline 为项目维护一份**决策谱系**：每一个分叉、每一个方�
 <summary>或者自己动手（四条命令）</summary>
 
 ```bash
-npm install -g forkline
+npm install -g github:Init-Blank-Studio/forkline
 forkline setup            # 为 Claude Code、Codex、Gemini CLI / Antigravity、Cursor 注册 MCP 服务器（会备份配置；--dry-run 可预览）
 cd 你的项目
 forkline init --lang zh   # 创建 .forkline/，并把协议写入 CLAUDE.md + AGENTS.md（--all 同时写 GEMINI.md）

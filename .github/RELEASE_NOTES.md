@@ -25,8 +25,6 @@ cd your-project && forkline init && forkline ui
 | | |
 |---|---|
 | Windows | `Forkline-<version>-win-x64.exe` |
-| macOS (Apple Silicon) | `Forkline-<version>-mac-arm64.dmg` |
-| macOS (Intel) | `Forkline-<version>-mac-x64.dmg` |
 | Linux | `Forkline-<version>-linux-x86_64.AppImage` |
 
 The installers are **not code-signed** yet. Windows: SmartScreen → *More info* → *Run anyway*. macOS: right-click the app → *Open* → *Open* (first launch only). Linux: `chmod +x` the AppImage.

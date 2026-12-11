@@ -33,13 +33,23 @@ async function applyMapEdit(edit, undo = false) {
   finally { mapBusy = false; render(); }
 }
 
-function mapDrop(id, x, y) {
+function mapDrop(id, x, y, merge) {
   const under = document.elementsFromPoint(x, y);
   if (!under.includes(stage) || under.some(el => el.closest('#drawer,#timeline,.zoomctl,#toasts'))) return { invalid: true };
   const node = st.model.nodes.get(id);
-  const link = (target, after) => ({ target, from: st.model.nodes.get(target).after, after });
+  const link = (target, after) => {
+    const n = st.model.nodes.get(target);
+    return { target, from: n.parents || n.after, after };
+  };
   let links;
   const card = under.map(el => el.closest('[data-id]')).find(el => el && el.dataset.id !== id);
+  if (merge) {
+    if (!card) return { invalid: true };
+    const target = st.model.nodes.get(card.dataset.id);
+    const links = [link(target.id, [...M.predecessors(target), id])];
+    if (!M.canRelink(st.model, links)) return { invalid: true };
+    return { links, merge: true, label: t('ui.mergeMap') + '  ' + id + ' → ' + target.id };
+  }
   if (card) links = [link(id, card.dataset.id)];
   else {
     // The lower edge remains easy to catch when zoomed out.
@@ -56,21 +66,26 @@ function mapDrop(id, x, y) {
     const edge = under.find(el => el.classList.contains('chain-hit'))?.parentNode;
     if (edge) {
       if (edge.dataset.to === id || edge.dataset.from === id) return { invalid: true };
-      links = [link(id, edge.dataset.from), link(edge.dataset.to, id)].filter(l => l.from !== l.after);
+      const { from, to } = edge.dataset;
+      const next = M.predecessors(st.model.nodes.get(to)).map(p => p === from ? id : p);
+      links = [link(id, edge.dataset.from), link(to, next)].filter(l => l.from !== l.after);
     }
   }
   if (!links) return { label: t('ui.moveMap') };
   if (!node || !M.canRelink(st.model, links)) return { invalid: true };
+  if (node.parents) return { invalid: true };
   const previous = node.after && node.after !== links[0].after ? node.after + ' → ' + id + '　×　' : '';
   return { links, label: previous + links.map(l => l.after + ' → ' + l.target).join(' · ') };
 }
 
-function detachBlock(id) {
+function detachBlock(id, parent) {
   const n = st.model?.nodes.get(id);
   if (!st.live || !n?.after || mapBusy) return;
+  if (n.parents && !parent) return select(id);
+  const after = M.predecessors(n).filter(p => p !== (parent || n.after));
   const offset = mapOffsets[id] || null;
   return applyMapEdit({ root: st.root, id, before: offset, offset,
-    links: [{ target: id, from: n.after, after: null }] });
+    links: [{ target: id, from: n.parents || n.after, after: after.length ? after : null }] });
 }
 
 function bindMapDrag() {
@@ -89,7 +104,7 @@ function bindMapDrag() {
   }
   function update(e) {
     const { id } = drag;
-    drag.drop = mapDrop(id, e.clientX, e.clientY);
+    drag.drop = mapDrop(id, e.clientX, e.clientY, drag.merge || e.shiftKey);
     const { links, label, invalid } = drag.drop;
     drag.ghost.style.left = (e.clientX - drag.grabX) + 'px';
     drag.ghost.style.top = (e.clientY - drag.grabY) + 'px';
@@ -102,7 +117,8 @@ function bindMapDrag() {
     const moved = { ...p, x: p.x + (e.clientX - drag.x) / cam.k, y: p.y + (e.clientY - drag.y) / cam.k };
     const pos = n => n === id ? moved : st.layout.pos.get(n);
     for (const l of links) {
-      const a = pos(l.after), b = pos(l.target);
+      const a = drag.drop.merge ? p : pos(Array.isArray(l.after) ? id : l.after);
+      const b = pos(l.target);
       const line = document.createElementNS(SVGNS, 'path');
       line.setAttribute('d', edgePath({ x1: a.x + a.w / 2, y1: a.y + a.h, x2: b.x + b.w / 2, y2: b.y }));
       preview.appendChild(line);
@@ -115,7 +131,7 @@ function bindMapDrag() {
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
     const r = el.getBoundingClientRect();
-    drag = { id: el.dataset.id, root: st.root, el, pointer: e.pointerId, x: e.clientX, y: e.clientY,
+    drag = { id: el.dataset.id, root: st.root, el, merge: e.shiftKey, pointer: e.pointerId, x: e.clientX, y: e.clientY,
       grabX: e.clientX - r.left, grabY: e.clientY - r.top };
     stage.setPointerCapture(e.pointerId);
   });
@@ -156,7 +172,7 @@ function bindMapDrag() {
     clear();
     if (drop.invalid) return;
     const before = mapOffsets[id] || null;
-    const offset = drop.links ? null : { x: (before?.x || 0) + (e.clientX - x) / cam.k,
+    const offset = drop.links ? (drop.merge ? before : null) : { x: (before?.x || 0) + (e.clientX - x) / cam.k,
       y: (before?.y || 0) + (e.clientY - y) / cam.k };
     applyMapEdit({ root, id, links: drop.links, before, offset });
   });

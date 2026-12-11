@@ -1,6 +1,6 @@
 {
   "name": "forkline",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Decision lineage for multi-agent development. Every fork, every road not taken — live, replayable, shared by Claude Code, Codex, Antigravity and any MCP agent.",
   "keywords": [
     "ai-agents",

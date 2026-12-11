@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 — 2026-12-11
+
+- Hold Shift and drag each branch onto a shared destination to join parallel routes. Remove individual incoming links in the drawer or undo with Ctrl/Cmd+Z.
+- Replay and export merged routes with their shared descendants.
+
 ## 0.1.2 — 2026-12-11
 
 - Drag a block onto another block to connect their routes, or onto a line to insert it. Drag onto empty canvas to adjust its local position.

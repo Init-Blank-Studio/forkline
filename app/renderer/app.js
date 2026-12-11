@@ -74,7 +74,7 @@ function setLang(l) {
 /* ───────────────────────── layout ───────────────────────── */
 function layout(m) {
   const W = new Map(), pos = new Map(), order = [];
-  const kids = (id) => m.children.get(id) || [];
+  const kids = (id) => (m.children.get(id) || []).filter(child => m.nodes.get(child).after === id);
   const blockW = (d) => { const n = Math.max(1, d.options.length); return n * S.optW + (n - 1) * S.optGap + 2 * S.pad; };
   const blockH = S.head + S.optH + S.pad;
   const groups = (d) => {
@@ -110,6 +110,40 @@ function layout(m) {
     }
   }
   placeRow(m.roots, 0, 0);
+  // Lay out each shared block once, below its deepest incoming branch.
+  if (order.some(id => m.nodes.get(id).parents)) {
+    const depth = new Map(), rows = [];
+    function rank(id) {
+      if (depth.has(id)) return depth.get(id);
+      const node = m.nodes.get(id);
+      const level = node.type === 'option' ? rank(node.decision)
+        : Math.max(0, ...M.predecessors(node).map(p => rank(p) + 1));
+      depth.set(id, level);
+      return level;
+    }
+    for (const id of order) {
+      if (m.nodes.get(id).type === 'option') continue;
+      (rows[rank(id)] ||= []).push(id);
+    }
+    const widths = rows.map(row => row.reduce((sum, id) => sum + pos.get(id).w, 0) + S.hGap * (row.length - 1));
+    const widest = Math.max(...widths);
+    let y = 0;
+    rows.forEach((row, i) => {
+      let x = (widest - widths[i]) / 2;
+      for (const id of row) {
+        const p = pos.get(id);
+        for (const option of m.nodes.get(id).options || []) {
+          const q = pos.get(option);
+          q.x += x - p.x;
+          q.y += y - p.y;
+        }
+        p.x = x;
+        p.y = y;
+        x += p.w + S.hGap;
+      }
+      y += Math.max(...row.map(id => pos.get(id).h)) + S.vGap;
+    });
+  }
   for (const [id, p] of pos) {
     const n = m.nodes.get(id), offset = mapOffsets[n.decision || id];
     if (offset) { p.x += offset.x; p.y += offset.y; }
@@ -118,9 +152,12 @@ function layout(m) {
   const list = [];
   for (const id of order) {
     const n = m.nodes.get(id);
-    if (n.type === 'option' || !n.after || !pos.has(n.after)) continue;
-    const a = pos.get(n.after), b = pos.get(id);
-    list.push({ key: n.after + '>' + id, from: n.after, to: id, x1: a.x + a.w / 2, y1: a.y + a.h, x2: b.x + b.w / 2, y2: b.y });
+    const parents = M.predecessors(n).slice().sort((a,b) => pos.get(a).x - pos.get(b).x);
+    parents.forEach((from, i) => {
+      const a = pos.get(from), b = pos.get(id);
+      list.push({ key: from + '>' + id, from, to: id, x1: a.x + a.w / 2, y1: a.y + a.h,
+        x2: b.x + b.w * (i + 1) / (parents.length + 1), y2: b.y });
+    });
   }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of pos.values()) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x + p.w); maxY = Math.max(maxY, p.y + p.h); }
@@ -417,9 +454,9 @@ function renderDrawer(animate) {
     actions = `<div class="btns">${['done', 'active', 'blocked', 'failed'].filter((x) => x !== n.status).map((x) => `<button class="abtn" data-act="${x}">${L(x)}</button>`).join('')}</div>`;
   }
   const writer = st.live;
-  if (writer && n.after) actions += `<button class="detach-link" data-act="detach" title="${esc(t('ui.detachHint'))}">
+  if (writer) for (const parent of M.predecessors(n)) actions += `<button class="detach-link" data-act="detach" data-parent="${esc(parent)}" title="${esc(t('ui.detachHint'))}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m8 13-2 2a3.5 3.5 0 0 0 5 5l2-2m3-7 2-2a3.5 3.5 0 0 0-5-5l-2 2M4 8l3 1M9 3l1 3m5 12 1 3m2-7 3 1"/></svg>
-    <span>${esc(t('act.detach'))}</span><code>${esc(n.after)} → ${esc(n.id)}</code></button>`;
+    <span>${esc(t('act.detach'))}</span><code>${esc(parent)} → ${esc(n.id)}</code></button>`;
 
   const html = `
     <div class="dr-head" style="--sc:${STATUS_COLOR[s]}"><span class="pill">${t('type.' + n.type)} · ${L(s)}</span><span class="sid">${esc(n.id)}</span>
@@ -452,12 +489,12 @@ function renderDrawer(animate) {
   else body.scrollTop = 0;
 }
 
-async function act(name) {
+async function act(name, parent) {
   if (name === 'clear-filter') return clearFilter();
   const n = st.model && st.model.nodes.get(st.sel);
   if (!n) return;
   if (name === 'close') return closeDrawer();
-  if (name === 'detach') return detachBlock(n.id);
+  if (name === 'detach') return detachBlock(n.id, parent);
   if (name === 'copy') { await api.copy(agentPrompt(n)); return toast(`<span>${t('toast.copied')}</span>`, 'var(--teal)'); }
   const text = ($('#noteIn') && $('#noteIn').value.trim()) || '';
   let body;
@@ -672,7 +709,7 @@ function bind() {
     const go = e.target.closest('[data-go]');
     if (go) return select(go.dataset.go, { focus: true });
     const a = e.target.closest('[data-act]');
-    if (a) return act(a.dataset.act);
+    if (a) return act(a.dataset.act, a.dataset.parent);
     const seq = e.target.closest('[data-seq]');
     if (seq) { const i = st.events.findIndex((x) => x.seq === +seq.dataset.seq); if (i >= 0) setCursor(i + 1); return; }
     const ag = e.target.closest('[data-agent]');

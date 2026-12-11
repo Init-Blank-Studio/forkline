@@ -74,3 +74,23 @@ test('replaying a prefix reproduces history', () => {
   assert.equal(after.nodes.get('D2.A').status, 'failed');
   assert.equal(after.nodes.get('D2.B').status, 'chosen');
 });
+test('relink joins, inserts and undoes routes atomically while preserving step metadata', () => {
+  const model = require('../lib/model');
+  const steps = [null, null, 'S2', 'S1', 'S4', null].map((after, i) => ({
+    op: 'step', id: 'S' + (i + 1), after, ts: '2026-01-01', agent: 'codex', seq: i + 1
+  }));
+  const state = model.reduce(steps);
+  const join = [{ target: 'S1', from: null, after: 'S3' }];
+  const edit = links => model.apply(state, { op: 'relink', seq: 10, links });
+  edit(join);
+  assert.deepEqual(model.lineage(state, 'S5'), ['S2', 'S3', 'S1', 'S4', 'S5']);
+  assert.equal(state.nodes.get('S1').updatedBy, 'codex');
+  assert.equal(model.canRelink(state, join), false);
+  const insert = [{ target: 'S6', from: null, after: 'S1' }, { target: 'S4', from: 'S1', after: 'S6' }];
+  edit(insert);
+  assert.deepEqual(model.lineage(state, 'S5'), ['S2', 'S3', 'S1', 'S6', 'S4', 'S5']);
+  edit(insert.map(l => ({ target: l.target, from: l.after, after: l.from })));
+  assert.equal(model.canRelink(state, [{ target: 'S2', from: null, after: 'S5' }]), false);
+  edit([{ target: 'S1', from: 'S3', after: null }]);
+  assert.deepEqual(state.roots, ['S1', 'S2', 'S6']);
+});

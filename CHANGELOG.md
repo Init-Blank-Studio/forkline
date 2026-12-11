@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 — 2026-12-11
+
+- Drag a block onto another block to connect their routes, or onto a line to insert it. Drag onto empty canvas to adjust its local position.
+- Disconnect a block from its parent in the detail panel or by holding the left mouse button and clicking the right. Its descendants stay attached.
+- Undo map edits with Ctrl+Z or Cmd+Z. Connection changes are recorded in the project history and replayed on reopen.
+
 ## 0.1.1 — 2026-12-11
 
 - macOS Intel (x64) installer alongside Apple Silicon

@@ -4,6 +4,8 @@ A live decision map for multi-agent development — every fork, every option, wh
 
 ### Install
 
+In v0.1.2 you can drag blocks to connect routes and insert steps on existing lines. Hold the left mouse button on a block and click the right button to disconnect it from its parent. Undo with Ctrl+Z or Cmd+Z.
+
 **Download Source code (zip)** below and give it to Codex inside your project. Ask it to follow the enclosed AGENT_SETUP.md, install Forkline, import project history and open the map.
 
 Alternatively, paste this into your agent:
@@ -30,6 +32,8 @@ cd your-project && forkline init && forkline ui
 The installers are **not code-signed** yet. Windows: SmartScreen → *More info* → *Run anyway*. macOS: right-click the app → *Open* → *Open* (first launch only). Linux: `chmod +x` the AppImage.
 
 ### 中文
+
+v0.1.2 支持拖动卡片接线、插入已有连线。按住卡片的左键再点右键，或在详情里点「断开连线」，即可让卡片和后续步骤独立成一条路线。Ctrl+Z（Mac 上为 Cmd+Z）可撤销。
 
 在下方下载 **Source code (zip)**。在目标项目里把 ZIP 或其本地路径给 Codex，说「按包里的 AGENT_SETUP.md 给当前项目装好 Forkline，导入历史并打开图」。
 

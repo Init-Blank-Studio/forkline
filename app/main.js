@@ -184,6 +184,16 @@ ipcMain.handle('set-pref', (_e, key, value) => {
 
 ipcMain.handle('append', (_e, body) => {
   if (!watched) return { error: 'no project' };
+  if (body?.op === 'relink') {
+    if (body.root !== watched.root) return { error: 'Project changed' };
+    try {
+      const ev = Store.append(watched.root, 'human', (state) => {
+        if (!Model.canRelink(state, body.links)) throw new Error('Links changed or would form a cycle');
+        return { op: 'relink', links: body.links.map(({ target, from, after }) => ({ target, from, after })) };
+      });
+      return { ev, text: fs.readFileSync(Store.logPath(watched.root), 'utf8') };
+    } catch (e) { return { error: e.message }; }
+  }
   const clean = validateBody(watched.root, body);
   if (!clean) return { error: 'rejected' };
   try { return { ev: Store.append(watched.root, 'human', () => clean) }; } catch (e) { return { error: e.message }; }

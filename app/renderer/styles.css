@@ -399,3 +399,18 @@ kbd { font: 10.5px var(--mono); color: var(--ink-3); padding: 2px 6px; border-ra
 .c-foot .imp { color: var(--teal); font-weight: 700; }
 .dr-src { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--teal); }
 .dr-src code { font-size: 10.5px; padding: 2px 6px; border-radius: 6px; background: rgba(95,224,200,.08); border: 1px solid rgba(95,224,200,.2); color: var(--ink-2); }
+.map-ghost,.map-drag-hint { position:fixed; z-index:99; pointer-events:none; color:var(--ink); background:#1c2335ed; border:1px solid #8ea6ff; border-radius:8px; padding:8px 12px; }
+.map-ghost { display:grid; align-items:center; box-sizing:border-box; overflow:hidden; opacity:.72; }
+.map-drag-hint { font-size:12px; background:#141924; }
+#chainPreview path { fill:none; stroke:#a6e9d8; stroke-width:3; stroke-dasharray:6 3; vector-effect:non-scaling-stroke; pointer-events:none; }
+#edges .chain-hit { fill:none; stroke:transparent; stroke-width:16; vector-effect:non-scaling-stroke; pointer-events:stroke; }
+.dragging-block { cursor:grabbing; }
+#undoMap:disabled { opacity:.3; }
+#world, .map-ghost, .map-drag-hint { user-select:none; }
+#edges .chain-hit { cursor:pointer; }
+#edges .edge:hover .base { stroke:var(--teal); }
+.detach-link { display:flex; align-items:center; gap:9px; width:100%; min-height:38px; margin:9px 0 2px; padding:6px 11px; border:1px solid #76504f; border-radius:9px; background:#302526; color:#f0b3a5; font:inherit; font-size:12px; cursor:pointer; }
+.detach-link svg { width:17px; height:17px; flex:none; }
+.detach-link code { margin-left:auto; color:#d5b9b3; font-size:11px; }
+.detach-link:hover { background:#403031; border-color:#bf8071; }
+.detach-link:focus-visible { outline:2px solid #edb6a7; outline-offset:2px; }

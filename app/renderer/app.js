@@ -110,6 +110,10 @@ function layout(m) {
     }
   }
   placeRow(m.roots, 0, 0);
+  for (const [id, p] of pos) {
+    const n = m.nodes.get(id), offset = mapOffsets[n.decision || id];
+    if (offset) { p.x += offset.x; p.y += offset.y; }
+  }
 
   const list = [];
   for (const id of order) {
@@ -161,6 +165,7 @@ const setD = (p, d) => { p.style.d = `path("${d}")`; };
 
 function render(opts = {}) {
   const m = st.model = M.reduce(st.events, st.cursor);
+  $('#undoMap').disabled = !st.live || !mapUndo.length || mapBusy;
   const Lo = st.layout = layout(m);
   appEl.classList.toggle('blank', m.nodes.size === 0);
   const active = new Set(m.head && m.nodes.has(m.head) ? M.lineage(m, m.head) : []);
@@ -197,6 +202,7 @@ function render(opts = {}) {
     el.style.width = p.w + 'px';
     el.style.height = p.h + 'px';
     const inner = el.firstElementChild;
+    if (n.type !== 'option') inner.title = st.live ? [t('ui.dragMap'), n.after && t('ui.detachHint')].filter(Boolean).join('\n') : '';
     const html = n.type === 'decision' ? blockHTML(m, n) : cardHTML(m, n);
     if (inner._html !== html) { inner.innerHTML = html; inner._html = html; }
     if (fresh) {
@@ -232,7 +238,10 @@ function render(opts = {}) {
       g = document.createElementNS(SVGNS, 'g');
       const base = document.createElementNS(SVGNS, 'path'), flow = document.createElementNS(SVGNS, 'path');
       base.setAttribute('class', 'base'); flow.setAttribute('class', 'flow');
-      g.append(base, flow);
+      const hit = document.createElementNS(SVGNS, 'path');
+      hit.setAttribute('class', 'chain-hit');
+      g.dataset.from = e.from; g.dataset.to = e.to;
+      g.append(base, flow, hit);
       edgeLayer.appendChild(g);
       edges.set(e.key, g);
       const seed = `M${e.x1},${e.y1} C${e.x1},${e.y1} ${e.x1},${e.y1} ${e.x1},${e.y1}`;
@@ -301,6 +310,7 @@ function renderSidebar(m) {
 
 /* ───────────────────────── timeline ───────────────────────── */
 function describe(ev) {
+  if (ev.op === 'relink') return t('ev.relink', { links: (ev.links || []).map(l => l.after ? l.after + ' → ' + l.target : l.target).join(', ') });
   const v = Object.assign({}, ev, { status: L(ev.status) });
   let base = t('ev.' + ev.op, v);
   if ((ev.op === 'choose' || ev.op === 'status') && ev.why) base += ` — ${ev.why}`;
@@ -407,6 +417,9 @@ function renderDrawer(animate) {
     actions = `<div class="btns">${['done', 'active', 'blocked', 'failed'].filter((x) => x !== n.status).map((x) => `<button class="abtn" data-act="${x}">${L(x)}</button>`).join('')}</div>`;
   }
   const writer = st.live;
+  if (writer && n.after) actions += `<button class="detach-link" data-act="detach" title="${esc(t('ui.detachHint'))}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m8 13-2 2a3.5 3.5 0 0 0 5 5l2-2m3-7 2-2a3.5 3.5 0 0 0-5-5l-2 2M4 8l3 1M9 3l1 3m5 12 1 3m2-7 3 1"/></svg>
+    <span>${esc(t('act.detach'))}</span><code>${esc(n.after)} → ${esc(n.id)}</code></button>`;
 
   const html = `
     <div class="dr-head" style="--sc:${STATUS_COLOR[s]}"><span class="pill">${t('type.' + n.type)} · ${L(s)}</span><span class="sid">${esc(n.id)}</span>
@@ -444,6 +457,7 @@ async function act(name) {
   const n = st.model && st.model.nodes.get(st.sel);
   if (!n) return;
   if (name === 'close') return closeDrawer();
+  if (name === 'detach') return detachBlock(n.id);
   if (name === 'copy') { await api.copy(agentPrompt(n)); return toast(`<span>${t('toast.copied')}</span>`, 'var(--teal)'); }
   const text = ($('#noteIn') && $('#noteIn').value.trim()) || '';
   let body;
@@ -540,6 +554,7 @@ function clearCanvas() {
 
 function load(root, text) {
   st.root = root;
+  loadMapEdits(root);
   st.events = M.parseLog(text).events;
   st.cursor = st.events.length;
   st.live = true; st.sel = null; st.agent = null;
@@ -600,8 +615,11 @@ function renderRecent(list) {
 /* ───────────────────────── interaction ───────────────────────── */
 function bind() {
   let drag = null;
+  bindMapDrag();
   stage.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('#timeline, #drawer, .zoomctl, #empty, #toasts, #filterChip')) return;
+    if (e.defaultPrevented || e.button !== 0 || e.target.closest('#timeline, #drawer, .zoomctl, #empty, #toasts, #filterChip')) return;
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
     drag = { x: e.clientX, y: e.clientY, cx: cam.tx, cy: cam.ty, moved: false, vx: 0, vy: 0, lx: e.clientX, ly: e.clientY, t: performance.now(), target: e.target };
     stage.setPointerCapture(e.pointerId);
   });
@@ -624,7 +642,10 @@ function bind() {
       if (performance.now() - drag.t < 80) camTo(cam.tx + drag.vx * 180, cam.ty + drag.vy * 180, cam.tk);
     } else {
       const hit = drag.target.closest('[data-id]');
-      if (hit) select(hit.dataset.id); else if (st.sel) closeDrawer();
+      const chain = drag.target.closest('.edge[data-to]');
+      if (hit) select(hit.dataset.id);
+      else if (chain) select(chain.dataset.to);
+      else if (st.sel) closeDrawer();
     }
     drag = null;
   };

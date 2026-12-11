@@ -65,7 +65,7 @@
     <div id="grid"></div>
     <div id="world">
       <div id="blocks"></div>
-      <svg id="edges" overflow="visible"><g id="edgeLayer"></g></svg>
+      <svg id="edges" overflow="visible"><g id="edgeLayer"></g><g id="chainPreview"></g></svg>
       <div id="cards"></div>
     </div>
 
@@ -90,6 +90,7 @@
     <div id="blank"><b data-i18n="ui.blankTitle"></b><span data-i18n-html="ui.blankBody"></span></div>
 
     <div class="zoomctl">
+      <button class="ibtn" id="undoMap" disabled data-i18n-title="ui.undoMap">↶</button>
       <button class="ibtn" id="zOut" data-i18n-title="ui.zoomOut">−</button>
       <span id="zLabel">100%</span>
       <button class="ibtn" id="zIn" data-i18n-title="ui.zoomIn">+</button>
@@ -112,6 +113,7 @@
 </div>
 <script src="../../lib/i18n.js"></script>
 <script src="../../lib/model.js"></script>
+<script src="map-drag.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -27,7 +27,9 @@ Forkline keeps a **decision lineage** for the project: every fork, every option,
 
 ## Get started — hand it to your agent
 
-Paste this to Claude Code, Codex, Antigravity or Cursor, in the project you want to map:
+Download **Source code (zip)** from the [GitHub release](https://github.com/Init-Blank-Studio/forkline/releases/latest). Open Codex in the project you want to map, give it the ZIP or its local path, and say “Follow the enclosed AGENT_SETUP.md to install Forkline for this project, import its history and open the map.”
+
+Alternatively, paste this to Claude Code, Codex, Antigravity or Cursor in your project:
 
 > Set up Forkline for this project by following https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md
 

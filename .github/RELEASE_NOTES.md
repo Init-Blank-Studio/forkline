@@ -4,7 +4,9 @@ A live decision map for multi-agent development — every fork, every option, wh
 
 ### Install
 
-**Hand it to your agent** — paste this into Claude Code / Codex / Antigravity / Cursor inside your project:
+**Download Source code (zip)** below and give it to Codex inside your project. Ask it to follow the enclosed AGENT_SETUP.md, install Forkline, import project history and open the map.
+
+Alternatively, paste this into your agent:
 
 > Set up Forkline for this project by following https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md
 
@@ -28,5 +30,7 @@ cd your-project && forkline init && forkline ui
 The installers are **not code-signed** yet. Windows: SmartScreen → *More info* → *Run anyway*. macOS: right-click the app → *Open* → *Open* (first launch only). Linux: `chmod +x` the AppImage.
 
 ### 中文
+
+在下方下载 **Source code (zip)**。在目标项目里把 ZIP 或其本地路径给 Codex，说「按包里的 AGENT_SETUP.md 给当前项目装好 Forkline，导入历史并打开图」。
 
 把这句话发给你的智能体：`按照 https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md 为这个项目配置 Forkline`。安装包暂未签名：Windows 点"更多信息 → 仍要运行"；macOS 第一次右键 → "打开"。

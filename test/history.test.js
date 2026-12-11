@@ -55,7 +55,7 @@ test('finds Claude and Codex sessions for the project and batches only decision-
   const status = run('backfill', '--status');
   assert.match(status, /2 of 2 matching conversations not reviewed yet \(claude 1, codex 1\)/);
 
-  const batch = run('backfill');
+  const batch = run('backfill', '--budget', '12000');
   assert.match(batch, /## claude · session aaaa1111 .* match: cwd/);
   assert.match(batch, /A\. Use SQLite/);
   assert.doesNotMatch(batch, /Ran the formatter/);        // routine assistant turn filtered out
@@ -85,6 +85,29 @@ test('finds Claude and Codex sessions for the project and batches only decision-
 
   const ctx = run('context', 'D1.A');
   assert.match(ctx, /created: tester @ 2026-11-18T09:01:00/);
+});
+
+test('smaller batches can be reread before acknowledgment and resume without gaps', () => {
+  const { home, project, run } = sandbox();
+  run('init');
+  for (const id of ['sessionA', 'sessionB']) {
+    writeClaude(home, project, id, Array.from({ length: 8 }, (_, i) =>
+      cu('2026-11-18T09:00:00Z', id + '-' + i + ' ' + 'x'.repeat(540), project)));
+  }
+  const read = () => run('backfill', '--budget', '2000');
+  let batch = read();
+  assert.equal(batch, read());
+  const refs = [];
+  for (let i = 0; i < 16; i++) {
+    const token = /--ack "([^"]+)"/.exec(batch);
+    if (!token) break;
+    refs.push(...Array.from(batch.matchAll(/\[(claude:session[AB]#\d+) ·/g), (m) => m[1]));
+    run('backfill', '--ack', token[1]);
+    batch = read();
+  }
+  assert.match(batch, /Nothing to import/);
+  assert.equal(refs.length, 16);
+  assert.equal(new Set(refs).size, 16);
 });
 
 test('imported events replay in the order they happened, after their dependencies', () => {

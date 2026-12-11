@@ -208,23 +208,57 @@ function main() {
 }
 
 function openUI(dir) {
+  const fs = require('fs');
+  const os = require('os');
+  const id = require('crypto').randomUUID();
+  const base = path.join(os.tmpdir(), 'forkline-ui-' + id);
+  const ready = base + '.ready';
+  const log = base + '.log';
+  const fd = fs.openSync(log, 'wx', 0o600);
+  const env = { ...process.env, FORKLINE_LAUNCH_ID: id };
+  delete env.ELECTRON_RUN_AS_NODE;
   const appDir = path.join(__dirname, '..');
   let electron = null;
   try { electron = require('electron'); } catch (_) {}
   let child;
+  const opts = { detached: true, stdio: ['ignore', fd, fd], env, windowsHide: true };
+  try {
   if (typeof electron === 'string') {
-    child = spawn(electron, [appDir, dir], { detached: true, stdio: 'ignore' });
+    child = spawn(electron, [appDir, dir], opts);
   } else {
     // The CLI ships without Electron so agents get a zero-dependency install; fetch it on first UI launch.
     const ver = (pkg.devDependencies && pkg.devDependencies.electron) || 'latest';
     process.stderr.write(`forkline: launching the desktop app via npx electron@${ver} (first run downloads it)…\n`);
     const win = process.platform === 'win32';
-    const q = (a) => (win && /[\s&()^]/.test(a) ? `"${a}"` : a); // cmd.exe needs quoting when shell is used
-    child = spawn(win ? 'npx.cmd' : 'npx', ['--yes', `electron@${ver}`, appDir, dir].map(q), { detached: true, stdio: 'ignore', shell: win });
+    if (win) {
+      env.FORKLINE_APP_DIR = appDir;
+      env.FORKLINE_PROJECT_DIR = dir;
+      child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/v:off', '/s', '/c',
+        `"npx.cmd --yes electron@${ver} "%FORKLINE_APP_DIR%" "%FORKLINE_PROJECT_DIR%""`],
+        { ...opts, windowsVerbatimArguments: true });
+    } else {
+      child = spawn('npx', ['--yes', `electron@${ver}`, appDir, dir], opts);
+    }
   }
-  child.on('error', (e) => die(e.message));
+  } finally { fs.closeSync(fd); }
+  const deadline = Date.now() + (electron ? 30000 : 180000);
+  let exitedAt = 0;
+  child.on('error', (e) => die(e.message + ' — ' + log));
+  child.on('exit', (code, signal) => {
+    if (code !== 0) die(`Electron exited (${signal || code}). Log: ${log}`);
+    exitedAt = Date.now(); // An existing instance may still be handling the launch request.
+  });
+  const timer = setInterval(() => {
+    if (fs.existsSync(ready)) {
+      clearInterval(timer);
+      fs.rmSync(ready, { force: true });
+      try { fs.unlinkSync(log); } catch (_) {}
+      console.log(I18n.t('cli.uiOpened', { dir }));
+    } else if (Date.now() >= deadline || (exitedAt && Date.now() - exitedAt > 5000)) {
+      die(`Desktop window did not confirm startup. Log: ${log}`);
+    }
+  }, 100);
   child.unref();
-  console.log(I18n.t('cli.uiOpened', { dir }));
 }
 
 main();

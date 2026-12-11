@@ -22,7 +22,9 @@ Forkline 为项目维护一份**决策谱系**：每一个分叉、每一个方�
 
 ## 开始使用 —— 直接交给你的智能体
 
-在想要建图的项目里，把这句话发给 Claude Code、Codex、Antigravity 或 Cursor：
+在 [GitHub Release](https://github.com/Init-Blank-Studio/forkline/releases/latest) 下载 **Source code (zip)**。在要建图的项目中打开 Codex，把 ZIP 文件或本地路径交给它，说「按包里的 AGENT_SETUP.md 给当前项目装好 Forkline，导入历史并打开图」。后续命令都由 Codex 执行。
+
+也可以直接把这句话发给 Claude Code、Codex、Antigravity 或 Cursor：
 
 > 按照 https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md 为这个项目配置 Forkline
 

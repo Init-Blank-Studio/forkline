@@ -11,6 +11,14 @@ const GIF = (process.argv.find((a) => a.startsWith('--record-gif=')) || '').spli
 const OFFSCREEN = !!(SHOT || GIF);
 
 let win = null;
+let windowShown = false;
+const pendingLaunches = new Set();
+function confirmLaunch(id) {
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) return;
+  if (!windowShown) { pendingLaunches.add(id); return; }
+  const file = path.join(require('os').tmpdir(), 'forkline-ui-' + id + '.ready');
+  try { fs.writeFileSync(file, '', { flag: 'wx', mode: 0o600 }); } catch (e) { console.error(e.message); }
+}
 let watched = null; // { root, watcher, poll, size, mtime }
 
 // ───────── persistence ─────────
@@ -65,8 +73,18 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
 
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.once('ready-to-show', () => (OFFSCREEN ? win.showInactive() : win.show()));
+  win.once('ready-to-show', () => {
+    if (OFFSCREEN) return win.showInactive();
+    win.show();
+    windowShown = true;
+    confirmLaunch(process.env.FORKLINE_LAUNCH_ID);
+    for (const id of pendingLaunches) confirmLaunch(id);
+    pendingLaunches.clear();
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html')).catch((e) => {
+    console.error(e.message);
+    app.exit(1);
+  });
 
   const saveBounds = () => { if (!win || OFFSCREEN) return; writeJSON('window.json', { ...win.getNormalBounds(), maximized: win.isMaximized() }); };
   win.on('close', saveBounds);
@@ -183,9 +201,10 @@ ipcMain.handle('export-png', async () => {
 });
 
 // ───────── lifecycle ─────────
-if (!OFFSCREEN && !app.requestSingleInstanceLock()) app.quit();
+if (!OFFSCREEN && !app.requestSingleInstanceLock({ launchId: process.env.FORKLINE_LAUNCH_ID || '' })) app.quit();
 else {
-  app.on('second-instance', (_e, argv) => {
+  app.on('second-instance', (_e, argv, _cwd, data) => {
+    confirmLaunch(data?.launchId);
     if (!win) return;
     if (win.isMinimized()) win.restore();
     win.focus();

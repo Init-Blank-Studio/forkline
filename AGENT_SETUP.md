@@ -9,6 +9,10 @@ lost across compacts, sessions and agents. Data lives only in the project's `.fo
 
 ## 1. Install the CLI (once per machine)
 
+When given a downloaded ZIP, remember the target project's absolute path before unpacking. Extract the ZIP to a temporary directory, enter the extracted folder containing `package.json`, run `npm pack --silent`, then run `npm install -g "<absolute path to the resulting .tgz>"`. If given a Forkline .tgz directly, install that file. This installs the supplied version into a persistent location. Return to the target project for all remaining steps. Check that `forkline --version` matches the downloaded package.
+
+For a link-only installation:
+
 ```bash
 npm install -g github:Init-Blank-Studio/forkline
 ```
@@ -58,8 +62,8 @@ If it reports conversations, and there are more than ~10, ask the user whether t
    forkline step "<milestone> :: <details>" --status done --at "<time>" --source <source#n>
    ```
    Skip chit-chat and routine work. Check `forkline show` to avoid duplicates. Keep titles short.
-3. Run the `forkline backfill --ack "…"` command printed at the end of the batch.
-4. Repeat until it says nothing is left.
+3. Acknowledge only after reading the entire batch and recording its decisions. If tool output was cut off, rerun `forkline backfill --budget 2000` before acknowledging. If the smaller output is still clipped, save stdout to a local temporary file and read it in pages. Use the acknowledgment token from the batch you actually reviewed.
+4. Repeat and check `forkline backfill --status`. Report the status at the time of the check. Active conversations can change during import. If an incomplete batch was already acknowledged, recheck the original conversations against the recorded source references and add any missing decisions.
 
 If the project used to live at another path (moved folder, old junction), add it first: `forkline backfill --alias "<old path>"`.
 

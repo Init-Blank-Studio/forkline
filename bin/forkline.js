@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const I18n = require('../lib/i18n');
 const Store = require('../lib/store');
 const { commands } = require('../lib/commands');
@@ -221,25 +221,38 @@ function openUI(dir) {
   let electron = null;
   try { electron = require('electron'); } catch (_) {}
   let child;
-  const opts = { detached: true, stdio: ['ignore', fd, fd], env, windowsHide: true };
+  const win = process.platform === 'win32';
+  const opts = { detached: !win, stdio: ['ignore', fd, fd], env, windowsHide: true };
+  const args = [appDir, dir];
+  if (env.FORKLINE_HOME) args.push('--user-data-dir=' + path.resolve(env.FORKLINE_HOME, 'desktop'));
   try {
-  if (typeof electron === 'string') {
-    child = spawn(electron, [appDir, dir], opts);
-  } else {
-    // The CLI ships without Electron so agents get a zero-dependency install; fetch it on first UI launch.
-    const ver = (pkg.devDependencies && pkg.devDependencies.electron) || 'latest';
-    process.stderr.write(`forkline: launching the desktop app via npx electron@${ver} (first run downloads it)…\n`);
-    const win = process.platform === 'win32';
-    if (win) {
-      env.FORKLINE_APP_DIR = appDir;
-      env.FORKLINE_PROJECT_DIR = dir;
-      child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/v:off', '/s', '/c',
-        `"npx.cmd --yes electron@${ver} "%FORKLINE_APP_DIR%" "%FORKLINE_PROJECT_DIR%""`],
-        { ...opts, windowsVerbatimArguments: true });
-    } else {
-      child = spawn('npx', ['--yes', `electron@${ver}`, appDir, dir], opts);
+    const ver = pkg.devDependencies.electron;
+    if (typeof electron !== 'string') {
+      process.stderr.write(`forkline: locating Electron via npx (first run downloads electron@${ver})…\n`);
+      if (win) {
+        // Use the shell only to locate npm's package. Launch the GUI binary directly.
+        const probe = spawnSync(process.env.ComSpec || 'cmd.exe',
+          ['/d', '/c', `npx.cmd --yes --package=electron@${ver} -- where.exe electron.cmd`],
+          { env, windowsHide: true, encoding: 'utf8', timeout: 180000, stdio: ['ignore', 'pipe', fd] });
+        if (probe.error || probe.status !== 0) throw new Error(probe.error?.message || 'Electron package lookup failed');
+        for (const shim of probe.stdout.split(/\r?\n/)) {
+          if (path.basename(path.dirname(shim)) !== '.bin') continue;
+          const dep = path.resolve(path.dirname(shim), '..', 'electron');
+          if (fs.existsSync(path.join(dep, 'package.json')) && require(path.join(dep, 'package.json')).version === ver) {
+            electron = require(dep);
+            break;
+          }
+        }
+        if (!electron) throw new Error('Electron binary missing after npm package lookup');
+      }
     }
-  }
+    if (typeof electron === 'string') {
+      child = spawn(electron, args, opts);
+    } else {
+      child = spawn('npx', ['--yes', `electron@${ver}`, ...args], opts);
+    }
+  } catch (e) {
+    die(e.message + ' — ' + log);
   } finally { fs.closeSync(fd); }
   const deadline = Date.now() + (electron ? 30000 : 180000);
   let exitedAt = 0;

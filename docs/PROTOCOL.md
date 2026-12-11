@@ -14,6 +14,8 @@ can read the file directly, or call `forkline show --json`.
 | `agent` | string | who wrote it: `claude`, `codex`, `antigravity`, `human`, … |
 | `op` | string | one of the operations below |
 | `refs` | string[] | optional code anchors (file paths, commit hashes, URLs) — accepted on `decide`, `step`, `choose`, `status`, `note` |
+| `at` | string | optional: when it *happened*, if earlier than `ts` (imported history). Readers replay events ordered by `at ?? ts`, never before the nodes they reference. |
+| `source` | string | optional: where an imported event came from, e.g. `claude:2b34ba44#57` (agent, session, message index) |
 
 ## Operations
 

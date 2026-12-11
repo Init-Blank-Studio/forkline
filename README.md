@@ -25,37 +25,37 @@ Your agent proposes three approaches. You pick one. Forty turns and two compacts
 
 Forkline keeps a **decision lineage** for the project: every fork, every option, what was chosen, what was parked, what failed and why. Agents write to it as they work. You watch it grow live in a desktop app, and any agent can pick up any road later.
 
-## Connect your agents (one line)
+## Get started — hand it to your agent
 
-Install once:
+Paste this to Claude Code, Codex, Antigravity or Cursor, in the project you want to map:
+
+> Set up Forkline for this project by following https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md
+
+The agent installs the CLI, registers the MCP server with every agent on your machine, initializes the project, **imports the decisions from your past conversations about it**, and opens the map. Restart your agents afterwards so they load the MCP tools.
+
+<details>
+<summary>Or do it yourself (four commands)</summary>
 
 ```bash
 npm install -g forkline
+forkline setup            # registers the MCP server with Claude Code, Codex, Gemini CLI / Antigravity and Cursor (backs up configs; --dry-run to preview)
+cd your-project
+forkline init             # creates .forkline/ and adds the protocol to CLAUDE.md + AGENTS.md (--all adds GEMINI.md)
+forkline ui               # the live map
 ```
 
-Then add the MCP server — JSON arguments mean no shell-quoting accidents, even with long non-ASCII text on Windows.
+Then ask any agent to run `forkline backfill` to import past conversations.
 
-| Agent | Setup |
-|---|---|
-| **Claude Code** | `claude mcp add -s user forkline -- forkline mcp --agent claude` |
-| **Codex** | add to `~/.codex/config.toml`:<br>`[mcp_servers.forkline]`<br>`command = "forkline"`<br>`args = ["mcp", "--agent", "codex"]` |
-| **Antigravity · Gemini CLI · Cursor · any MCP client** | `{ "mcpServers": { "forkline": { "command": "forkline", "args": ["mcp", "--agent", "antigravity"] } } }` |
+Manual MCP entries, if you prefer: Claude Code `claude mcp add -s user forkline -- forkline mcp --agent claude` · Codex `[mcp_servers.forkline]` with `command = "forkline"`, `args = ["mcp", "--agent", "codex"]` · JSON clients `{ "mcpServers": { "forkline": { "command": "forkline", "args": ["mcp"] } } }`.
+</details>
 
-In each project:
-
-```bash
-forkline init        # creates .forkline/ and writes the protocol into CLAUDE.md + AGENTS.md (--all adds GEMINI.md)
-forkline ui          # open the live map
-```
-
-That's it. The protocol tells agents *when* to record (whenever they present 2+ options, choose, finish a step, or hit a dead end) and to call `forkline resume` first after a compact. Agents without MCP use the same commands through the shell.
-
-> **Windows:** if your MCP client can't find `forkline`, use `"command": "cmd", "args": ["/c", "forkline", "mcp", "--agent", "<name>"]`.
+From then on the protocol tells agents *when* to record (whenever they present 2+ options, choose, finish a step, or hit a dead end) and to call `forkline resume` first after a compact.
 
 ## What you get
 
 - **Chains and blocks** — steps flow as a chain; every decision is a block holding all its options side by side. Chosen, parked, rejected and failed options all stay on the map.
 - **Roads not taken** — a sidebar of every parked and failed option. One click shows its details, the trade-offs, and a ready-to-paste instruction that hands that route to any agent.
+- **Your history, imported** — `forkline backfill` finds earlier Claude Code, Codex and Antigravity conversations about the project (even ones run from another folder), hands the agent the decision-like excerpts, and the agent records them with their original time and a link back to the conversation. Open the map and the past is already there.
 - **`forkline resume`** — one call after a compact returns the current route, open decisions, recent pitfalls and every parked alternative, in a few hundred tokens.
 - **Time travel** — an append-only event log. Scrub the timeline to any moment, or press <kbd>Space</kbd> to replay the whole project.
 - **Live, multi-agent** — Claude, Codex, Antigravity and you write to the same log at the same time (locked, never corrupts); new events animate in with the author's colour.
@@ -126,6 +126,8 @@ npm run demo
 **Will agents spam it?** The protocol says not to log trivial actions — only nodes that change direction. `resume` stays compact regardless.
 
 **Where is data stored?** Only in your repo, in `.forkline/events.jsonl`. No server, no telemetry.
+
+**What does backfill read?** Only local transcripts: `~/.claude/projects`, `~/.codex/sessions`, and Antigravity's local search index (experimental, Node 22.5+). Excerpts are filtered to decision-like passages, common secret formats are redacted, and they go only to the agent you are already using. Progress is kept per machine in `.forkline/history.json` (git-ignored).
 
 ## Roadmap
 

@@ -36,7 +36,9 @@
     "app/",
     "README.md",
     "README.zh-CN.md",
-    "LICENSE"
+    "LICENSE",
+    "AGENT_SETUP.md",
+    "docs/PROTOCOL.md"
   ],
   "engines": {
     "node": ">=18"

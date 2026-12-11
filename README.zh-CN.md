@@ -20,37 +20,35 @@
 
 Forkline 为项目维护一份**决策谱系**：每一个分叉、每一个方案、选了哪个、搁置了哪个、哪个失败了、为什么。智能体在工作中自动写入，你在桌面应用里实时看着它生长，任何智能体都能随时接手任何一条路。
 
-## 接入智能体（一行配置）
+## 开始使用 —— 直接交给你的智能体
 
-安装一次：
+在想要建图的项目里，把这句话发给 Claude Code、Codex、Antigravity 或 Cursor：
+
+> 按照 https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md 为这个项目配置 Forkline
+
+智能体会自己安装命令行、给本机所有智能体注册 MCP 服务器、初始化项目、**从你以往的历史对话里导入决策**，最后打开谱系图。完成后重启各个智能体，让它们加载 MCP 工具。
+
+<details>
+<summary>或者自己动手（四条命令）</summary>
 
 ```bash
 npm install -g forkline
-```
-
-然后添加 MCP 服务器——参数走 JSON，不会再有 Windows 下长中文、引号转义翻车的问题。
-
-| 智能体 | 配置 |
-|---|---|
-| **Claude Code** | `claude mcp add -s user forkline -- forkline mcp --agent claude` |
-| **Codex** | 在 `~/.codex/config.toml` 中加入：<br>`[mcp_servers.forkline]`<br>`command = "forkline"`<br>`args = ["mcp", "--agent", "codex"]` |
-| **Antigravity · Gemini CLI · Cursor · 任意 MCP 客户端** | `{ "mcpServers": { "forkline": { "command": "forkline", "args": ["mcp", "--agent", "antigravity"] } } }` |
-
-在每个项目里：
-
-```bash
+forkline setup            # 为 Claude Code、Codex、Gemini CLI / Antigravity、Cursor 注册 MCP 服务器（会备份配置；--dry-run 可预览）
+cd 你的项目
 forkline init --lang zh   # 创建 .forkline/，并把协议写入 CLAUDE.md + AGENTS.md（--all 同时写 GEMINI.md）
 forkline ui               # 打开实时谱系图
 ```
 
-协议会告诉智能体**什么时候**记录（提出 ≥2 个方案、做出选择、完成步骤、走进死胡同时），以及 compact 后先调用 `forkline resume`。不支持 MCP 的智能体用同样的命令行即可。
+然后让任意一个智能体运行 `forkline backfill` 导入历史对话。
+</details>
 
-> **Windows：** 如果 MCP 客户端找不到 `forkline`，改用 `"command": "cmd", "args": ["/c", "forkline", "mcp", "--agent", "<名字>"]`。
+之后协议会告诉智能体**什么时候**记录（提出 ≥2 个方案、做出选择、完成步骤、走进死胡同时），以及 compact 后先调用 `forkline resume`。
 
 ## 功能
 
 - **链与块**——步骤连成链；每个决策是一个块，所有方案并排展示。选中、搁置、否决、失败的方案都留在图上。
 - **没走的路**——侧栏列出所有搁置和失败的方案。点开就能看到细节、取舍，以及一段可直接粘贴给任意智能体的接手指令。
+- **自动导入历史**——`forkline backfill` 会找出以往与本项目相关的 Claude Code、Codex、Antigravity 对话（包括在其他文件夹里进行的），把像决策的片段交给智能体，由它按原始时间补录，并附上回到原对话的链接。打开谱系图，过去的来龙去脉已经在上面了。
 - **`forkline resume`**——compact 后一次调用，几百 token 拿回当前路线、待决分叉、最近踩的坑和全部备选。
 - **时间旅行**——只追加的事件日志。拖动时间轴到任意时刻，或按 <kbd>空格</kbd> 回放整个项目。
 - **实时、多智能体**——Claude、Codex、Antigravity 和你可以同时写入（加锁，不会损坏），新事件以作者的颜色动画出现。
@@ -93,6 +91,8 @@ forkline export --md               # Mermaid
 **会取代智能体的笔记/记忆文件吗？** 不会。它只记录方向上的分叉。进度日志照常写，Forkline 是它们之间的选择地图。
 
 **数据存在哪？** 只在你的仓库里：`.forkline/events.jsonl`。没有服务器，没有遥测。
+
+**backfill 会读什么？** 只读本机的对话记录：`~/.claude/projects`、`~/.codex/sessions`，以及 Antigravity 的本地搜索索引（实验性，需要 Node 22.5+）。摘录只保留像决策的片段，常见格式的密钥会被遮掉，且只交给你正在使用的智能体。导入进度按机器保存在 `.forkline/history.json`（已加入 gitignore）。
 
 ## 许可证
 

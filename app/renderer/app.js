@@ -134,7 +134,7 @@ function matches(n, q) {
 function cardHTML(m, n) {
   const s = nodeStatus(n);
   const head = m.head === n.id ? '<div class="pulse"></div><span class="headtag">HEAD</span>' : '';
-  const notes = n.notes.length ? `<span>✎ ${n.notes.length}</span>` : '';
+  const notes = (n.notes.length ? `<span>✎ ${n.notes.length}</span>` : '') + (n.sources && n.sources.length ? `<span class="imp" title="${esc(t('dr.source'))}">↺</span>` : '');
   if (n.type === 'step') {
     return `${head}<div class="c-top"><i class="dot"></i><span class="sid">${esc(n.id)}</span>${chip(n.updatedBy || n.createdBy)}</div>
       <div class="c-title">${esc(n.title)}</div>${n.detail ? `<div class="c-detail">${esc(n.detail)}</div>` : ''}
@@ -302,9 +302,11 @@ function renderSidebar(m) {
 /* ───────────────────────── timeline ───────────────────────── */
 function describe(ev) {
   const v = Object.assign({}, ev, { status: L(ev.status) });
-  const base = t('ev.' + ev.op, v);
-  return (ev.op === 'choose' || ev.op === 'status') && ev.why ? `${base} — ${ev.why}` : base;
+  let base = t('ev.' + ev.op, v);
+  if ((ev.op === 'choose' || ev.op === 'status') && ev.why) base += ` — ${ev.why}`;
+  return ev.source ? `↺ ${base}` : base;
 }
+const when = (ev) => ev.at || ev.ts;
 const evTarget = (ev) => (['choose', 'status', 'note', 'edit', 'focus'].includes(ev.op) ? ev.target : ev.id);
 
 function renderTimeline() {
@@ -325,7 +327,7 @@ function renderTimeline() {
   $('#tlHandle').style.left = r * 100 + '%';
   const ev = st.events[st.cursor - 1];
   $('#tlText').innerHTML = ev ? `${chip(ev.agent)}<span class="mono" style="color:var(--ink-3)">#${ev.seq}</span>&nbsp; ${esc(describe(ev))}` : '—';
-  $('#tlTime').textContent = ev ? fmt(ev.ts, true) : '';
+  $('#tlTime').textContent = ev ? fmt(when(ev), true) : '';
   $('#tlLive').classList.toggle('on', st.live);
   $('#tlPlay').classList.toggle('on', !!st.playing);
 }
@@ -411,6 +413,7 @@ function renderDrawer(animate) {
       <button class="ibtn close" data-act="close" title="${t('dr.close')}" aria-label="${t('dr.close')}"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>
     <div class="dr-title">${esc(n.title)}</div>
     <div class="dr-meta">${chip(n.createdBy)}<span>${t('dr.created', { time: fmt(n.createdAt, true) })}</span>${n.updatedAt !== n.createdAt ? `<span>${t('dr.updated', { agent: esc(agentName(n.updatedBy)), time: fmt(n.updatedAt) })}</span>` : ''}</div>
+    ${n.sources && n.sources.length ? `<div class="dr-src">↺ ${t('dr.source')} · ${n.sources.map((x) => `<code>${esc(x)}</code>`).join(' ')}</div>` : ''}
     ${n.detail ? `<div class="dr-sec"><h4>${t(n.type === 'decision' ? 'dr.context' : 'dr.detail')}</h4><div class="prose">${esc(n.detail)}</div></div>` : ''}
     ${whyOf(n) ? `<div class="dr-sec"><h4>${t('dr.why')}</h4><div class="why">${esc(whyOf(n))}</div></div>` : ''}
     ${n.refs && n.refs.length ? `<div class="dr-sec"><h4>${t('dr.refs')}</h4><div class="refs">${n.refs.map((r) => `<code>${esc(r)}</code>`).join('')}</div></div>` : ''}
@@ -423,7 +426,7 @@ function renderDrawer(animate) {
     <div class="dr-sec"><h4>${t('dr.lineage')}</h4><div class="crumbs">${M.lineage(m, n.id).map((id) => crumb(id, id === n.id)).join('')}</div></div>
     ${kids.length ? `<div class="dr-sec"><h4>${t('dr.next')}</h4><div class="crumbs">${kids.map((id) => crumb(id)).join('')}</div></div>` : ''}
     ${n.notes.length ? `<div class="dr-sec"><h4>${t('dr.notes', { n: n.notes.length })}</h4><div class="notes">${n.notes.map((x) => `<div class="note">${chip(x.agent)}<div>${esc(x.text)}</div></div>`).join('')}</div></div>` : ''}
-    <div class="dr-sec"><h4>${t('dr.trace', { n: hist.length })}</h4><div class="hist">${hist.map((e) => `<button class="hev" data-seq="${e.seq}" style="--c:${agentColor(e.agent)}"><span class="tm">#${e.seq} · ${fmt(e.ts, true)} · ${esc(agentName(e.agent))}</span>${esc(describe(e))}</button>`).join('')}</div></div>`;
+    <div class="dr-sec"><h4>${t('dr.trace', { n: hist.length })}</h4><div class="hist">${hist.map((e) => `<button class="hev" data-seq="${e.seq}" style="--c:${agentColor(e.agent)}"><span class="tm">#${e.seq} · ${fmt(when(e), true)} · ${esc(agentName(e.agent))}${e.source ? ' · ↺ ' + esc(e.source) : ''}</span>${esc(describe(e))}</button>`).join('')}</div></div>`;
 
   const key = I.getLang() + html;
   if (body._k === key) return;

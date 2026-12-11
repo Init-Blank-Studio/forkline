@@ -24,6 +24,7 @@ Record
   done <S#> | status <ID> <status> [--why]
   note <ID> "<text>"    edit <ID> [--title] [--detail]    focus <ID>
   --ref <path|commit>    (repeatable) anchor any write to files or commits
+  --at <time> --source <src>   record something that happened earlier (used by backfill)
   A title can carry details inline: "Short title :: everything else"
 
 Read (how agents recover context after a compact)
@@ -33,6 +34,16 @@ Read (how agents recover context after a compact)
   parked                 every road not taken (parked / failed options)
   log [-n 20]            raw event stream
   export [--md]          Mermaid flowchart (--md wraps it in a code fence for PRs / READMEs)
+
+History (bring past Claude Code / Codex / Antigravity conversations onto the map)
+  backfill               next batch of excerpts from earlier conversations about this project
+  backfill --ack <token> mark a batch as recorded      backfill --status   how much is left
+  backfill --skip        mark all history as reviewed without importing
+  backfill --alias <old path>   another path the project used to live at
+
+Setup
+  setup [--dry-run] [--agents claude,codex,gemini,cursor] [--remove]
+                         register the MCP server with every agent on this machine
 
 Other
   ui [dir]               open the desktop app
@@ -56,6 +67,7 @@ Agent identity: --agent claude|codex|antigravity|... or FORKLINE_AGENT`,
   done <S#> | status <ID> <状态> [--why]
   note <ID> "<备注>"     edit <ID> [--title] [--detail]     focus <ID>
   --ref <路径|commit>    （可重复）把任意写入锚定到文件或提交
+  --at <时间> --source <来源>   记录较早发生的事（backfill 时使用）
   标题可以内联细节: "简短标题 :: 其余内容"
 
 查看（智能体在 compact 之后恢复上下文用）
@@ -66,6 +78,16 @@ Agent identity: --agent claude|codex|antigravity|... or FORKLINE_AGENT`,
   log [-n 20]            事件流水
   export [--md]          导出 Mermaid 流程图（--md 包上代码块，可直接贴进 PR / README）
 
+历史（把以往 Claude Code / Codex / Antigravity 的对话补进谱系图）
+  backfill               获取下一批与本项目相关的历史对话摘录
+  backfill --ack <token> 标记这一批已记录          backfill --status   查看剩余多少
+  backfill --skip        把全部历史标记为已查看（不导入）
+  backfill --alias <旧路径>     项目以前所在的其他路径
+
+安装
+  setup [--dry-run] [--agents claude,codex,gemini,cursor] [--remove]
+                         为本机所有智能体注册 MCP 服务器
+
 其他
   ui [目录]              打开桌面应用
   mcp [--agent 名字]     作为 MCP 服务器运行（stdio）
@@ -75,7 +97,7 @@ Agent identity: --agent claude|codex|antigravity|... or FORKLINE_AGENT`,
 智能体身份: --agent claude|codex|antigravity|... 或环境变量 FORKLINE_AGENT`
 };
 
-const BOOL = new Set(['all', 'json', 'help', 'version', 'mermaid', 'md']);
+const BOOL = new Set(['all', 'json', 'help', 'version', 'mermaid', 'md', 'skip', 'dry-run', 'yes', 'remove']);
 
 function parseArgs(argv) {
   const pos = [], flags = {}, options = [], refs = [];
@@ -136,25 +158,40 @@ function main() {
     return console.log(t('cli.demo', { dir }));
   }
   if (cmd === 'ui') return openUI(path.resolve(pos[0] || s(flags.dir) || process.cwd()));
+  if (cmd === 'setup') {
+    const Setup = require('../lib/setup');
+    const only = typeof flags.agents === 'string' ? flags.agents.split(',').map((x) => x.trim()) : undefined;
+    const res = Setup.run({ dry: !!flags['dry-run'], remove: !!flags.remove, only });
+    const icon = { added: '✓', updated: '↻', ok: '=', removed: '−', absent: '·', missing: '·', manual: '!', error: '✗' };
+    const spec = Setup.serverSpec(null);
+    console.log(I18n.t('setup.server', { cmd: [spec.command, ...spec.args].map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ') }) + '\n');
+    for (const r of res) {
+      console.log(`${icon[r.status] || '?'} ${r.name.padEnd(12)} ${I18n.t((flags['dry-run'] && ['added', 'updated', 'removed'].includes(r.status) ? 'setup.will.' : 'setup.') + r.status).padEnd(16)} ${r.status === 'missing' ? '' : r.file}`);
+      if (r.note) console.log(`    ${r.note}`);
+    }
+    console.log('\n' + (flags['dry-run'] ? I18n.t('setup.dry') : I18n.t('setup.next')));
+    return;
+  }
   if (cmd === 'mcp') return require('../lib/mcp').serve({ agent: typeof flags.agent === 'string' ? flags.agent : null, dir: s(flags.dir) });
 
   const root = Store.findRoot(s(flags.dir) || process.cwd());
   if (!root) die(t('cli.noRoot'));
 
   const argsFor = {
-    decide: () => ({ question: pos[0], options, context: s(flags.context), after: s(flags.after), refs }),
+    decide: () => ({ question: pos[0], options, context: s(flags.context), after: s(flags.after), refs, at: s(flags.at), source: s(flags.source) }),
     option: () => ({ id: pos[0], option: pos[1] }),
-    choose: () => ({ id: pos[0], why: s(flags.why), refs }),
-    revive: () => ({ id: pos[0], why: s(flags.why), refs }),
-    park: () => ({ id: pos[0], why: s(flags.why), refs }),
-    reject: () => ({ id: pos[0], why: s(flags.why), refs }),
-    fail: () => ({ id: pos[0], why: s(flags.why), refs }),
-    done: () => ({ id: pos[0], why: s(flags.why), refs }),
-    status: () => ({ id: pos[0], status: pos[1], why: s(flags.why), refs }),
-    step: () => ({ title: pos[0], detail: s(flags.detail), status: s(flags.status), after: s(flags.after), refs }),
-    note: () => ({ id: pos[0], text: pos[1], refs }),
+    choose: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    revive: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    park: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    reject: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    fail: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    done: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    status: () => ({ id: pos[0], status: pos[1], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    step: () => ({ title: pos[0], detail: s(flags.detail), status: s(flags.status), after: s(flags.after), refs, at: s(flags.at), source: s(flags.source) }),
+    note: () => ({ id: pos[0], text: pos[1], refs, at: s(flags.at), source: s(flags.source) }),
     resume: () => ({}),
     export: () => ({ markdown: !!flags.md }),
+    backfill: () => ({ ack: s(flags.ack), skip: !!flags.skip, status: flags.status === true, sources: s(flags.sources), budget: s(flags.budget), since: s(flags.since), alias: s(flags.alias) }),
     edit: () => ({ id: pos[0], title: s(flags.title), detail: s(flags.detail) }),
     focus: () => ({ id: pos[0] }),
     show: () => ({ json: !!flags.json }),

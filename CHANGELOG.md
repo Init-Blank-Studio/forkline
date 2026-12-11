@@ -2,7 +2,7 @@
 
 ## 0.1.4 — 2026-12-11
 
-- Incoming routes meet at one junction above each shared block. Click the junction to inspect or disconnect individual routes.
+- Incoming routes meet directly at the top center of each shared block. Click the destination block to inspect or disconnect individual routes.
 
 ## 0.1.3 — 2026-12-11
 

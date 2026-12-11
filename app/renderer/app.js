@@ -51,8 +51,6 @@ const st = {
 };
 const els = new Map();   // node id -> element
 const edges = new Map(); // edge key -> <g>
-const junctions = new Map(); // shared destination -> junction and stem
-const stemLength = 29;
 
 /* ───────────────────────── i18n ───────────────────────── */
 function applyStatic() {
@@ -158,7 +156,7 @@ function layout(m) {
     parents.forEach(from => {
       const a = pos.get(from), b = pos.get(id);
       list.push({ key: from + '>' + id, from, to: id, x1: a.x + a.w / 2, y1: a.y + a.h,
-        x2: b.x + b.w / 2, y2: b.y - (parents.length > 1 ? stemLength : 0) });
+        x2: b.x + b.w / 2, y2: b.y });
     });
   }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -201,37 +199,6 @@ function edgePath(e) {
   return `M${e.x1},${e.y1} C${e.x1},${e.y1 + dy} ${e.x2},${e.y2 - dy} ${e.x2},${e.y2}`;
 }
 const setD = (p, d) => { p.style.d = `path("${d}")`; };
-
-function renderJunctions(model, positions, active, trace) {
-  for (const [id, group] of junctions) {
-    if (model.nodes.get(id)?.parents) continue;
-    group.remove();
-    junctions.delete(id);
-  }
-  for (const n of model.nodes.values()) {
-    if (!n.parents) continue;
-    const p = positions.get(n.id);
-    let group = junctions.get(n.id);
-    if (!group) {
-      group = document.createElementNS(SVGNS, 'g');
-      group.dataset.to = n.id;
-      for (const cls of ['base', 'flow']) {
-        const path = document.createElementNS(SVGNS, 'path');
-        path.setAttribute('class', cls);
-        path.setAttribute('d', `M0 0 V${stemLength}`);
-        group.appendChild(path);
-      }
-      const dot = document.createElementNS(SVGNS, 'circle');
-      dot.setAttribute('r', '5');
-      group.appendChild(dot);
-      junctions.set(n.id, group);
-    }
-    const style = active.has(n.id) ? 'on' : trace.has(n.id) ? 'trace' : '';
-    group.setAttribute('class', 'edge junction ' + style);
-    group.style.transform = `translate(${p.x + p.w / 2}px,${p.y - stemLength}px)`;
-    edgeLayer.appendChild(group);
-  }
-}
 
 function render(opts = {}) {
   const m = st.model = M.reduce(st.events, st.cursor);
@@ -333,7 +300,6 @@ function render(opts = {}) {
     setTimeout(() => g.remove(), 600);
   }
 
-  renderJunctions(m, Lo.pos, active, trace);
   renderSidebar(m);
   renderFilterChip(q);
   renderTimeline();
@@ -619,7 +585,7 @@ function ripple(id, color) {
 
 /* ───────────────────────── loading ───────────────────────── */
 function clearCanvas() {
-  els.clear(); edges.clear(); junctions.clear();
+  els.clear(); edges.clear();
   blocksEl.innerHTML = ''; cardsEl.innerHTML = ''; edgeLayer.innerHTML = '';
 }
 

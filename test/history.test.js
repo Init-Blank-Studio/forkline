@@ -158,3 +158,15 @@ test('setup registers the MCP server for Codex, Gemini/Antigravity and Cursor, i
   assert.doesNotMatch(fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8'), /forkline/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf8')).mcpServers.forkline, undefined);
 });
+
+test('history is found when the project is reached through a symlink / junction', () => {
+  const { home, project, run } = sandbox();
+  run('init');
+  const link = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'forkline-link-')), 'proj');
+  fs.symlinkSync(project, link, process.platform === 'win32' ? 'junction' : 'dir');
+  // the agent worked through the link, so its transcript records the link path
+  const dir = path.join(home, '.claude', 'projects', link.replace(/[^A-Za-z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'linked01.jsonl'), jsonl([cu('2026-11-18T09:00:00Z', 'Pick a queue: A. Redis B. SQS', link)]));
+  assert.match(run('backfill', '--status'), /1 of 1 matching conversations/);
+});

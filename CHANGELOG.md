@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 — 2026-12-11
+
+- macOS Intel (x64) installer alongside Apple Silicon
+- MCP tool annotations (read-only vs. append-only) so clients can auto-approve safe calls
+- `forkline setup` lets Codex run Forkline's tools without a prompt each time (`default_tools_approval_mode = "approve"`, Forkline server only)
+- History matching works through symlinks, junctions and macOS `/private` paths
+- `forkline resume` says history is unchecked instead of reporting 0 conversations
+- Install from GitHub; release notes with download and unsigned-app instructions
+- Verified end-to-end with Codex CLI over MCP
+
 ## 0.1.0 — 2026-12-11
 
 First public release.

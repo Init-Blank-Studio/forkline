@@ -100,7 +100,11 @@ forkline export --md               # Mermaid
 
 ## Desktop app
 
-Download an installer from [Releases](https://github.com/Init-Blank-Studio/forkline/releases), or run `forkline ui` (uses a local Electron, or fetches it once via `npx`).
+**[Download the latest release](https://github.com/Init-Blank-Studio/forkline/releases/latest)** — Windows `.exe`, macOS `.dmg` (Apple Silicon and Intel), Linux `.AppImage`. Or run `forkline ui` from the CLI (uses a local Electron, or fetches it once via `npx`).
+
+> The installers are not code-signed yet. **Windows:** on the SmartScreen prompt click *More info → Run anyway*. **macOS:** right-click the app → *Open* → *Open* (only the first time). **Linux:** `chmod +x Forkline-*.AppImage`.
+
+Open a project folder, or launch it from a project with `forkline ui`. The map updates live while agents work.
 
 | Key | Action | | Key | Action |
 |---|---|---|---|---|

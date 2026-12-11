@@ -75,7 +75,11 @@ forkline export --md               # Mermaid
 
 ## 桌面应用
 
-从 [Releases](https://github.com/Init-Blank-Studio/forkline/releases) 下载安装包，或者运行 `forkline ui`。
+**[下载最新版本](https://github.com/Init-Blank-Studio/forkline/releases/latest)** —— Windows `.exe`、macOS `.dmg`（Apple 芯片和 Intel 都有）、Linux `.AppImage`。也可以在命令行运行 `forkline ui`。
+
+> 安装包暂未做代码签名。**Windows：** 弹出 SmartScreen 时点"更多信息 → 仍要运行"。**macOS：** 第一次打开时右键点应用 → "打开" → "打开"。**Linux：** `chmod +x Forkline-*.AppImage`。
+
+打开项目文件夹，或在项目里运行 `forkline ui`；智能体工作时谱系图会实时更新。
 
 | 按键 | 作用 | | 按键 | 作用 |
 |---|---|---|---|---|

@@ -85,10 +85,17 @@ forkline export --md               # Mermaid
 
 | 按键 | 作用 | | 按键 | 作用 |
 |---|---|---|---|---|
-| 滚轮 / 拖拽 | 缩放 / 平移 | | <kbd>空格</kbd> | 回放历史 |
+| 滚轮 / Alt 加左键或中键拖动 | 缩放 / 平移 | | <kbd>空格</kbd> | 回放历史 |
+| 空白处左键拖动 | 框选后拖动任意选中块，整组移动 | | <kbd>A</kbd> | 一键整理全图 |
 | <kbd>F</kbd> | 适应窗口 | | <kbd>←</kbd> <kbd>→</kbd> | 逐个事件前进后退 |
 | <kbd>H</kbd> | 跳到 HEAD | | <kbd>L</kbd> | 回到实时 |
 | <kbd>Ctrl</kbd> <kbd>K</kbd> | 搜索 | | <kbd>B</kbd> | 显示/隐藏侧栏 |
+
+移动和整理只修改本机布局，按 Ctrl/Cmd+Z 撤销。按 Esc 取消框选。
+
+**桌面更新** 从 0.1.5 起，安装版启动后会检查 GitHub Releases，不上传项目内容。Windows 和 Linux AppImage 自动下载新版，可立即重启或退出时安装。未签名的 macOS 版会提示下载。设置环境变量 `FORKLINE_NO_UPDATE=1` 可关闭检查。CLI 和源码启动的版本需单独更新。
+
+维护者发布新版时，先用 `npm version patch --no-git-tag-version` 递增版本号，提交并推送到 main。CI 通过后在本机运行 `npm run release`，GitHub 会构建安装包和更新清单并一起发布。同版本替换不会触发自动更新。
 
 ## 常见问题
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 — 2026-12-12
+
+- Select and move groups without changing routes. Tidy the whole map with A and undo layout edits with Ctrl/Cmd+Z.
+- Windows and Linux AppImage check for updates on launch and install on exit. macOS offers a download link.
+
 ## 0.1.4 — 2026-12-11
 
 - Incoming routes meet directly at the top center of each shared block. Click the destination block to inspect or disconnect individual routes.

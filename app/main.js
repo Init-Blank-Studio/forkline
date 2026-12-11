@@ -30,7 +30,10 @@ function pushRecent(dir) { writeJSON('recent.json', [dir, ...readJSON('recent.js
 
 function argDir() {
   const args = process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => !a.startsWith('--') && a !== '.');
-  return args[0] ? path.resolve(args[0]) : null;
+  const resume = readJSON('update-resume.json', null);
+  if (resume) writeJSON('update-resume.json', null);
+  if (args[0]) return path.resolve(args[0]);
+  return resume?.version === app.getVersion() && resume.root && fs.existsSync(resume.root) ? resume.root : null;
 }
 
 function windowBounds() {
@@ -80,6 +83,12 @@ function createWindow() {
     confirmLaunch(process.env.FORKLINE_LAUNCH_ID);
     for (const id of pendingLaunches) confirmLaunch(id);
     pendingLaunches.clear();
+    if (app.isPackaged && process.env.FORKLINE_NO_UPDATE !== '1') {
+      const lang = readJSON('prefs.json', {}).lang || app.getLocale();
+      require('./updates').check(win, lang.startsWith('zh'), version => {
+        if (watched) writeJSON('update-resume.json', { version, root: watched.root });
+      }).catch(e => console.warn('Update check failed:', e.message));
+    }
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')).catch((e) => {
     console.error(e.message);

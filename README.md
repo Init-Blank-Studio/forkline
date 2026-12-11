@@ -11,7 +11,6 @@
 [![CI](https://github.com/Init-Blank-Studio/forkline/actions/workflows/ci.yml/badge.svg)](https://github.com/Init-Blank-Studio/forkline/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-8ea6ff.svg)](LICENSE)
 ![MCP](https://img.shields.io/badge/MCP-server-5fe0c8.svg)
-![Zero deps](https://img.shields.io/badge/CLI-zero%20dependencies-a48cff.svg)
 
 English · [简体中文](README.zh-CN.md)
 
@@ -110,7 +109,8 @@ Open a project folder, or launch it from a project with `forkline ui`. The map u
 
 | Key | Action | | Key | Action |
 |---|---|---|---|---|
-| Wheel / drag | zoom / pan | | <kbd>Space</kbd> | replay history |
+| Wheel / Alt-drag or middle drag | zoom / pan | | <kbd>Space</kbd> | replay history |
+| Drag blank space | select blocks, then drag one to move the group | | <kbd>A</kbd> | tidy the entire map |
 | <kbd>F</kbd> | fit to window | | <kbd>←</kbd> <kbd>→</kbd> | step through events |
 | <kbd>H</kbd> | jump to HEAD | | <kbd>L</kbd> | back to live |
 | <kbd>Ctrl</kbd> <kbd>K</kbd> | search | | <kbd>B</kbd> | toggle sidebar |
@@ -131,7 +131,9 @@ npm run demo
 
 **Will agents spam it?** The protocol says not to log trivial actions — only nodes that change direction. `resume` stays compact regardless.
 
-**Where is data stored?** Only in your repo, in `.forkline/events.jsonl`. No server, no telemetry.
+**Where is data stored?** Project events stay in `.forkline/events.jsonl`. Layout edits stay on this device. Undo a move or tidy with Ctrl/Cmd+Z.
+
+**Desktop updates** Starting with 0.1.5, installed builds check GitHub Releases at startup without uploading project content. Windows and Linux AppImage download newer versions and install on exit or restart. Unsigned macOS builds offer a download link. Set `FORKLINE_NO_UPDATE=1` to skip checks. CLI and source installs are separate.
 
 **What does backfill read?** Only local transcripts: `~/.claude/projects`, `~/.codex/sessions`, and Antigravity's local search index (experimental, Node 22.5+). Excerpts are filtered to decision-like passages, common secret formats are redacted, and they go only to the agent you are already using. Progress is kept per machine in `.forkline/history.json` (git-ignored).
 

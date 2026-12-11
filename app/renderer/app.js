@@ -129,6 +129,16 @@ function layout(m) {
     const widest = Math.max(...widths);
     let y = 0;
     rows.forEach((row, i) => {
+      // Keep siblings together and order converging routes by their upstream centers.
+      const centers = new Map(row.map(id => {
+        const parents = M.predecessors(m.nodes.get(id));
+        const sum = parents.reduce((total, key) => {
+          const p = pos.get(key);
+          return total + p.x + p.w / 2;
+        }, 0);
+        return [id, parents.length ? sum / parents.length : 0];
+      }));
+      row.sort((a, b) => centers.get(a) - centers.get(b));
       let x = (widest - widths[i]) / 2;
       for (const id of row) {
         const p = pos.get(id);
@@ -203,6 +213,8 @@ const setD = (p, d) => { p.style.d = `path("${d}")`; };
 function render(opts = {}) {
   const m = st.model = M.reduce(st.events, st.cursor);
   $('#undoMap').disabled = !st.live || !mapUndo.length || mapBusy;
+  $('#tidyMap').disabled = !st.live || !m.nodes.size || mapBusy;
+  if (!st.live) mapSelection.clear();
   const Lo = st.layout = layout(m);
   appEl.classList.toggle('blank', m.nodes.size === 0);
   const active = new Set(m.head && m.nodes.has(m.head) ? M.lineage(m, m.head) : []);
@@ -232,7 +244,7 @@ function render(opts = {}) {
     if (n.type === 'decision' && dim) dim = n.options.every((o) => isDim(m.nodes.get(o)));
     const cls = [n.type === 'decision' ? 'block' : 'node ' + n.type, s,
       m.head === id && 'head', st.sel === id && 'sel', dim && 'dim', q && hitSet.has(id) && 'hit',
-      el._entering && 'enter', fresh && 'nomove'].filter(Boolean).join(' ');
+      mapSelection.has(id) && 'picked', el._entering && 'enter', fresh && 'nomove'].filter(Boolean).join(' ');
     if (el.className !== cls) el.className = cls;
     el.style.setProperty('--sc', STATUS_COLOR[s] || 'var(--ink-3)');
     el.style.transform = `translate3d(${p.x}px,${p.y}px,0)`;
@@ -654,7 +666,7 @@ function bind() {
   let drag = null;
   bindMapDrag();
   stage.addEventListener('pointerdown', (e) => {
-    if (e.defaultPrevented || e.button !== 0 || e.target.closest('#timeline, #drawer, .zoomctl, #empty, #toasts, #filterChip')) return;
+    if (e.defaultPrevented || ![0,1].includes(e.button) || e.target.closest('#timeline, #drawer, .zoomctl, #empty, #toasts, #filterChip')) return;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
     drag = { x: e.clientX, y: e.clientY, cx: cam.tx, cy: cam.ty, moved: false, vx: 0, vy: 0, lx: e.clientX, ly: e.clientY, t: performance.now(), target: e.target };
@@ -672,12 +684,12 @@ function bind() {
       st.lastInteract = Date.now();
     }
   });
-  const endDrag = () => {
+  const endDrag = (e) => {
     if (!drag) return;
     stage.classList.remove('panning');
     if (drag.moved) {
       if (performance.now() - drag.t < 80) camTo(cam.tx + drag.vx * 180, cam.ty + drag.vy * 180, cam.tk);
-    } else {
+    } else if (e.button === 0 && !e.altKey) {
       const hit = drag.target.closest('[data-id]');
       const chain = drag.target.closest('.edge[data-to]');
       if (hit) select(hit.dataset.id);
@@ -691,6 +703,7 @@ function bind() {
   stage.addEventListener('wheel', (e) => {
     if (e.target.closest('#drawer')) return;
     e.preventDefault();
+    if (stage.classList.contains('group-drag')) return;
     const r = stage.getBoundingClientRect();
     if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - r.left, e.clientY - r.top);
     else camTo(cam.tx - e.deltaX, cam.ty, cam.tk);
@@ -762,6 +775,7 @@ function bind() {
     if (e.target.matches('input, textarea') || !st.root || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (k === 'Escape') { if (st.sel) closeDrawer(); else if (st.query || st.agent) clearFilter(); }
+    else if (k === 'a' || k === 'A') $('#tidyMap').click();
     else if (k === 'f' || k === 'F') fit();
     else if (k === 'h' || k === 'H') st.model.head && focusNode(st.model.head);
     else if (k === 'b' || k === 'B') toggleSidebar();

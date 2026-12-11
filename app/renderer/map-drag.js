@@ -1,18 +1,30 @@
 'use strict';
 
 let mapOffsets = {}, mapUndo = [], mapBusy = false;
+let mapSelection = new Set();
 const offsetsKey = root => 'forkline:positions:' + root;
 
 function loadMapEdits(root) {
+  mapSelection.clear();
   try { mapOffsets = JSON.parse(localStorage.getItem(offsetsKey(root))) || {}; }
   catch (_) { mapOffsets = {}; }
   mapUndo = [];
 }
 
-function setMapOffset(id, value) {
-  if (value) mapOffsets[id] = value;
-  else delete mapOffsets[id];
-  localStorage.setItem(offsetsKey(st.root), JSON.stringify(mapOffsets));
+function pickBlocks(ids) {
+  const next = new Set(ids);
+  for (const id of mapSelection) if (!next.has(id)) els.get(id)?.classList.remove('picked');
+  for (const id of next) els.get(id)?.classList.add('picked');
+  mapSelection = next;
+}
+
+function movedOffsets(ids, dx, dy) {
+  const next = { ...mapOffsets };
+  for (const id of ids) {
+    const p = mapOffsets[id] || { x: 0, y: 0 };
+    next[id] = { x: p.x + dx, y: p.y + dy };
+  }
+  return next;
 }
 
 async function applyMapEdit(edit, undo = false) {
@@ -26,7 +38,14 @@ async function applyMapEdit(edit, undo = false) {
       if (result.error) throw new Error(result.error);
       onLog(result.text);
     }
-    setMapOffset(edit.id, undo ? edit.before : edit.offset);
+    const value = undo ? edit.before : edit.offset;
+    const next = edit.batch ? value : { ...mapOffsets };
+    if (!edit.batch) {
+      if (value) next[edit.id] = value;
+      else delete next[edit.id];
+    }
+    localStorage.setItem(offsetsKey(st.root), JSON.stringify(next));
+    mapOffsets = next;
     if (undo) mapUndo.pop();
     else mapUndo.push(edit);
   } catch (e) { toast(esc(e.message), 'var(--failed)'); }
@@ -94,13 +113,53 @@ function bindMapDrag() {
   const preview = $('#chainPreview');
   const undo = () => { if (mapUndo.length) applyMapEdit(mapUndo[mapUndo.length - 1], true); };
   $('#undoMap').onclick = undo;
+  $('#tidyMap').onclick = async () => {
+    if (drag || mapBusy || !st.live) return;
+    pickBlocks([]);
+    if (Object.keys(mapOffsets).length) {
+      await applyMapEdit({ root: st.root, batch: true, before: mapOffsets, offset: {} });
+    }
+    fit();
+  };
   function clear() {
     if (!drag) return;
+    drag.box?.remove();
+    if (drag.group) {
+      for (const el of els.values()) el.style.translate = '';
+      render();
+      stage.classList.remove('group-drag');
+    }
     drag.ghost?.remove();
     drag.hint?.remove();
     preview.replaceChildren();
     stage.classList.remove('dragging-block');
     drag = null;
+  }
+  function moveSelection(e) {
+    const dx = (e.clientX - drag.x) / cam.k, dy = (e.clientY - drag.y) / cam.k;
+    const moves = id => drag.group.has(st.model.nodes.get(id)?.decision || id);
+    for (const [id, el] of els) if (moves(id)) el.style.translate = dx + 'px ' + dy + 'px';
+    for (const edge of st.layout.edges) {
+      const start = moves(edge.from), end = moves(edge.to);
+      if (!start && !end) continue;
+      const d = edgePath({ x1: edge.x1 + (start ? dx : 0), y1: edge.y1 + (start ? dy : 0),
+        x2: edge.x2 + (end ? dx : 0), y2: edge.y2 + (end ? dy : 0) });
+      for (const path of edges.get(edge.key).children) setD(path, d);
+    }
+  }
+  function marquee(e) {
+    const r = stage.getBoundingClientRect();
+    const left = Math.min(e.clientX, drag.x), top = Math.min(e.clientY, drag.y);
+    const right = Math.max(e.clientX, drag.x), bottom = Math.max(e.clientY, drag.y);
+    Object.assign(drag.box.style, { left: left - r.left + 'px', top: top - r.top + 'px',
+      width: right - left + 'px', height: bottom - top + 'px' });
+    const ids = [];
+    for (const [id, el] of els) {
+      if (st.model.nodes.get(id)?.type === 'option') continue;
+      const b = el.getBoundingClientRect();
+      if (b.right > left && b.left < right && b.bottom > top && b.top < bottom) ids.push(id);
+    }
+    pickBlocks(ids);
   }
   function update(e) {
     const { id } = drag;
@@ -126,17 +185,43 @@ function bindMapDrag() {
   }
   stage.addEventListener('pointerdown', e => {
     suppressMenu = false;
-    const el = e.target.closest('.step[data-id],.block[data-id]');
-    if (!el || e.button !== 0 || !e.isPrimary || !st.live || mapBusy) return;
+    if (e.button !== 0 || e.altKey || !e.isPrimary || !st.live || !st.root || mapBusy ||
+        e.target.closest('#timeline,#drawer,.zoomctl,#empty,#toasts,#filterChip')) return;
+    const hit = e.target.closest('[data-id]');
+    const id = hit?.dataset.id;
+    const owner = st.model.nodes.get(id)?.decision || id;
+    const group = mapSelection.size > 1 && mapSelection.has(owner) && !e.shiftKey;
+    if (!group) pickBlocks([]);
+    if (!hit && !e.target.closest('.edge') && e.pointerType === 'mouse') {
+      e.preventDefault();
+      const box = document.createElement('div');
+      box.className = 'map-marquee';
+      stage.appendChild(box);
+      drag = { box, root: st.root, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+      stage.setPointerCapture(e.pointerId);
+      return;
+    }
+    const el = group ? els.get(owner) : e.target.closest('.step[data-id],.block[data-id]');
+    if (!el) return;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
     const r = el.getBoundingClientRect();
     drag = { id: el.dataset.id, root: st.root, el, merge: e.shiftKey, pointer: e.pointerId, x: e.clientX, y: e.clientY,
       grabX: e.clientX - r.left, grabY: e.clientY - r.top };
+    if (group) drag.group = new Set(mapSelection);
     stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener('pointermove', e => {
     if (!drag || drag.pointer !== e.pointerId) return;
+    if (drag.box || drag.group) {
+      if (!st.live || st.root !== drag.root) return clear();
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+      drag.moved = true;
+      st.lastInteract = Date.now();
+      if (drag.box) return marquee(e);
+      stage.classList.add('group-drag');
+      return moveSelection(e);
+    }
     if (!st.live || st.root !== drag.root || !st.model.nodes.has(drag.id)) return clear();
     // A second mouse button changes the existing pointer via pointermove.
     if (e.pointerType === 'mouse' && (e.buttons & 3) === 3) {
@@ -165,6 +250,16 @@ function bindMapDrag() {
   });
   stage.addEventListener('pointerup', e => {
     if (!drag || drag.pointer !== e.pointerId) return;
+    if (drag.box || drag.group) {
+      const { group, root, moved, x, y, id } = drag;
+      if (st.root !== root || !st.live) return clear();
+      if (drag.box && moved) marquee(e);
+      clear();
+      if (!moved && group) { pickBlocks([]); return select(id); }
+      if (!group) { if (st.sel) closeDrawer(); return; }
+      const offset = movedOffsets(group, (e.clientX - x) / cam.k, (e.clientY - y) / cam.k);
+      return applyMapEdit({ root, batch: true, before: mapOffsets, offset });
+    }
     if (!st.live || st.root !== drag.root || !st.model.nodes.has(drag.id)) return clear();
     if (!drag.ghost) { const id = drag.id; clear(); return select(id); }
     update(e);
@@ -180,7 +275,8 @@ function bindMapDrag() {
   stage.addEventListener('contextmenu', e => { if (suppressMenu) e.preventDefault(); });
   stage.addEventListener('pointercancel', clear);
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && drag) clear();
+    if (e.key === 'Escape') { clear(); pickBlocks([]); }
+    if (drag) return;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest('input,textarea,[contenteditable=true]')) {
       e.preventDefault();
       undo();

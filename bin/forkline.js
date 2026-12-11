@@ -224,6 +224,16 @@ function openUI(dir) {
   const win = process.platform === 'win32';
   const opts = { detached: !win, stdio: ['ignore', fd, fd], env, windowsHide: true };
   const args = [appDir, dir];
+  // A global CLI can launch the installed, self-updating desktop build.
+  // Keep development and isolated profiles on their own renderer.
+  if (!electron && win && !env.FORKLINE_HOME) {
+    const installed = [env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs'), env.ProgramFiles]
+      .filter(Boolean).map(base => path.join(base, 'Forkline', 'Forkline.exe')).find(file => {
+        const resources = path.join(path.dirname(file), 'resources');
+        return fs.existsSync(file) && fs.existsSync(path.join(resources, 'app-update.yml'));
+      });
+    if (installed) { electron = installed; args.shift(); }
+  }
   if (env.FORKLINE_HOME) args.push('--user-data-dir=' + path.resolve(env.FORKLINE_HOME, 'desktop'));
   try {
     const ver = pkg.devDependencies.electron;

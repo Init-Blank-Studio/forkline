@@ -4,6 +4,8 @@ A live decision map for multi-agent development — every fork, every option, wh
 
 ### Install
 
+**0.1.5** Drag blank space to select and move multiple blocks. Press A to tidy the entire map, Ctrl/Cmd+Z to undo. Pan with Alt-drag or the middle button. Install this build once to enable startup updates on Windows and Linux AppImage. macOS offers a download prompt.
+
 In v0.1.4 incoming routes meet directly at the top center of the destination. Click the destination block to inspect its connections.
 
 **New in v0.1.3** — Shift-drag a branch onto a shared destination to add a connection. The destination keeps its existing inputs and downstream routes.
@@ -34,6 +36,8 @@ cd your-project && forkline init && forkline ui
 The installers are **not code-signed** yet. Windows: SmartScreen → *More info* → *Run anyway*. macOS: right-click the app → *Open* → *Open* (first launch only). Linux: `chmod +x` the AppImage.
 
 ### 中文
+
+**0.1.5** 空白处左键框选，拖动选中块即可整组移动。按 A 整理全图，Ctrl/Cmd+Z 撤销。按住 Alt 加左键或用中键平移。旧版请先手动安装一次本版，以后 Windows 和 Linux AppImage 启动时自动下载新版，退出时安装。macOS 提示下载。
 
 v0.1.4 让多条输入线直接汇入卡片顶边中央。点击卡片可查看和断开各条连线。
 

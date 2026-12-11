@@ -1,6 +1,6 @@
 {
   "name": "forkline",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Decision lineage for multi-agent development. Every fork, every road not taken — live, replayable, shared by Claude Code, Codex, Antigravity and any MCP agent.",
   "keywords": [
     "ai-agents",
@@ -46,6 +46,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
+    "test:map": "electron scripts/check-map.cjs",
+    "release": "node scripts/release.cjs",
     "demo": "node bin/forkline.js demo --dir demo-project && electron . demo-project",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",
@@ -58,6 +60,11 @@
     "gifenc": "^1.0.3"
   },
   "build": {
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/Init-Blank-Studio/forkline/releases/latest/download/",
+      "useMultipleRangeRequest": false
+    },
     "appId": "io.github.initblankstudio.forkline",
     "productName": "Forkline",
     "directories": {
@@ -99,5 +106,8 @@
       "category": "Development"
     },
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

@@ -80,10 +80,12 @@ test('appending repairs a log that lost its trailing newline', () => {
 test('concurrent writers never lose or duplicate events', async () => {
   const dir = tmp();
   run(dir, 'init');
-  const N = 12;
+  const N = 16;
   await Promise.all(Array.from({ length: N }, (_, i) => new Promise((res, rej) => {
     const p = spawn(process.execPath, [BIN, 'step', `parallel ${i}`, '--after', 'root'], { cwd: dir, env: ENV });
-    p.on('exit', (code) => (code === 0 ? res() : rej(new Error('exit ' + code))));
+    let err = '';
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('exit', (code) => (code === 0 ? res() : rej(new Error(`exit ${code}: ${err}`))));
   })));
   const events = fs.readFileSync(path.join(dir, '.forkline', 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const steps = events.filter((e) => e.op === 'step');

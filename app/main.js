@@ -73,7 +73,7 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
 
-  win.once('ready-to-show', () => {
+  win.webContents.once('did-finish-load', () => {
     if (OFFSCREEN) return win.showInactive();
     win.show();
     windowShown = true;

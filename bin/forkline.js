@@ -247,7 +247,7 @@ function openUI(dir) {
       }
     }
     if (typeof electron === 'string') {
-      child = spawn(electron, args, opts);
+      child = spawn(electron, args, { ...opts, windowsHide: false });
     } else {
       child = spawn('npx', ['--yes', `electron@${ver}`, ...args], opts);
     }

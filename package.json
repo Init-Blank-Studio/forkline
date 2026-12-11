@@ -1,0 +1,99 @@
+{
+  "name": "forkline",
+  "version": "0.1.0",
+  "description": "Decision lineage for multi-agent development. Every fork, every road not taken — live, replayable, shared by Claude Code, Codex, Antigravity and any MCP agent.",
+  "keywords": [
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "mcp",
+    "mcp-server",
+    "decision-log",
+    "adr",
+    "architecture-decision-records",
+    "multi-agent",
+    "visualization",
+    "electron",
+    "cli"
+  ],
+  "license": "MIT",
+  "author": "Init Blank Studio",
+  "homepage": "https://github.com/Init-Blank-Studio/forkline#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Init-Blank-Studio/forkline.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Init-Blank-Studio/forkline/issues"
+  },
+  "main": "app/main.js",
+  "bin": {
+    "forkline": "bin/forkline.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "app/",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "demo": "node bin/forkline.js demo --dir demo-project && electron . demo-project",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "^25.1.8",
+    "gifenc": "^1.0.3"
+  },
+  "build": {
+    "appId": "io.github.initblankstudio.forkline",
+    "productName": "Forkline",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "app/**",
+      "lib/**",
+      "bin/**",
+      "package.json",
+      "!app/record.js"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.developer-tools"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development"
+    },
+    "publish": {
+      "provider": "github"
+    }
+  }
+}

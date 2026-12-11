@@ -1,0 +1,17 @@
+'use strict';
+// Runs in a sandboxed renderer: only `electron`'s contextBridge/ipcRenderer are available here.
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('forkline', {
+  initial: () => ipcRenderer.invoke('initial'),
+  openProject: (dir) => ipcRenderer.invoke('open-project', dir),
+  pickFolder: () => ipcRenderer.invoke('pick-folder'),
+  initProject: (dir, lang) => ipcRenderer.invoke('init-project', dir, lang),
+  append: (body) => ipcRenderer.invoke('append', body),
+  setPref: (key, value) => ipcRenderer.invoke('set-pref', key, value),
+  copy: (text) => ipcRenderer.invoke('copy', text),
+  reveal: () => ipcRenderer.invoke('reveal'),
+  exportPng: () => ipcRenderer.invoke('export-png'),
+  onLog: (fn) => ipcRenderer.on('log-changed', (_e, text) => fn(text)),
+  onOpenDir: (fn) => ipcRenderer.on('open-dir', (_e, dir) => fn(dir))
+});

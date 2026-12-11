@@ -1,0 +1,143 @@
+<div align="center">
+
+<img src="docs/logo.svg" width="96" alt="Forkline logo">
+
+# Forkline
+
+**Git tracks what your AI coded. Forkline tracks the roads it didn't take.**
+
+`/compact`, a new session, or switching Claude ↔ Codex never loses Plan B again.
+
+[![CI](https://github.com/Init-Blank-Studio/forkline/actions/workflows/ci.yml/badge.svg)](https://github.com/Init-Blank-Studio/forkline/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-8ea6ff.svg)](LICENSE)
+![MCP](https://img.shields.io/badge/MCP-server-5fe0c8.svg)
+![Zero deps](https://img.shields.io/badge/CLI-zero%20dependencies-a48cff.svg)
+
+English · [简体中文](README.zh-CN.md)
+
+<img src="docs/demo.gif" width="820" alt="Forkline replaying a project's history: forks, a failed route, and the revived alternative">
+
+</div>
+
+## The problem
+
+Your agent proposes three approaches. You pick one. Forty turns and two compacts later it doesn't work — and the other two options, with all the reasoning behind them, are gone. Scrolling back through a transcript (if it still exists) is not a plan.
+
+Forkline keeps a **decision lineage** for the project: every fork, every option, what was chosen, what was parked, what failed and why. Agents write to it as they work. You watch it grow live in a desktop app, and any agent can pick up any road later.
+
+## Connect your agents (one line)
+
+Install once:
+
+```bash
+npm install -g forkline
+```
+
+Then add the MCP server — JSON arguments mean no shell-quoting accidents, even with long non-ASCII text on Windows.
+
+| Agent | Setup |
+|---|---|
+| **Claude Code** | `claude mcp add -s user forkline -- forkline mcp --agent claude` |
+| **Codex** | add to `~/.codex/config.toml`:<br>`[mcp_servers.forkline]`<br>`command = "forkline"`<br>`args = ["mcp", "--agent", "codex"]` |
+| **Antigravity · Gemini CLI · Cursor · any MCP client** | `{ "mcpServers": { "forkline": { "command": "forkline", "args": ["mcp", "--agent", "antigravity"] } } }` |
+
+In each project:
+
+```bash
+forkline init        # creates .forkline/ and writes the protocol into CLAUDE.md + AGENTS.md (--all adds GEMINI.md)
+forkline ui          # open the live map
+```
+
+That's it. The protocol tells agents *when* to record (whenever they present 2+ options, choose, finish a step, or hit a dead end) and to call `forkline resume` first after a compact. Agents without MCP use the same commands through the shell.
+
+> **Windows:** if your MCP client can't find `forkline`, use `"command": "cmd", "args": ["/c", "forkline", "mcp", "--agent", "<name>"]`.
+
+## What you get
+
+- **Chains and blocks** — steps flow as a chain; every decision is a block holding all its options side by side. Chosen, parked, rejected and failed options all stay on the map.
+- **Roads not taken** — a sidebar of every parked and failed option. One click shows its details, the trade-offs, and a ready-to-paste instruction that hands that route to any agent.
+- **`forkline resume`** — one call after a compact returns the current route, open decisions, recent pitfalls and every parked alternative, in a few hundred tokens.
+- **Time travel** — an append-only event log. Scrub the timeline to any moment, or press <kbd>Space</kbd> to replay the whole project.
+- **Live, multi-agent** — Claude, Codex, Antigravity and you write to the same log at the same time (locked, never corrupts); new events animate in with the author's colour.
+- **Code anchors** — attach files or commits to any decision with `--ref`, so reviving an old route starts at the right code.
+- **Share it** — `forkline export --md` prints a Mermaid flowchart for PRs, issues and READMEs; the app exports PNG.
+- **Git-native** — `.forkline/events.jsonl` is plain text you commit. `init` configures git's `merge=union`, so two branches appending events never conflict.
+- **English & 简体中文** — UI, CLI and agent protocol.
+
+<p align="center"><img src="docs/screenshot-drawer.png" width="900" alt="Detail drawer: rationale, sibling options, hand-off instruction, lineage and full event trace"></p>
+
+## How it works
+
+```
+ agent ──(MCP / CLI)──▶  .forkline/events.jsonl  ◀──── you (desktop app)
+                          append-only, one JSON event per line
+                                    │
+                          replay ⟶  state at any moment
+                                    │
+                    ┌───────────────┼────────────────┐
+               forkline resume   desktop app    export --md
+             (agent memory)    (live map +     (Mermaid for
+                                 timeline)       PRs / docs)
+```
+
+Five node states for options — `proposed · chosen · parked · rejected · failed` — and four for steps — `active · done · blocked · failed`. Choosing an option parks its undecided siblings automatically; reviving a parked option parks the previous choice. Full schema: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+## CLI
+
+```bash
+forkline decide "Real-time sync?" -o "A: CRDT (Yjs) :: offline merge; memory on big docs unverified" -o "B: OT service :: server-authoritative"
+forkline choose D2.A --why "validate fast with a proven lib"
+forkline step "Integrate Yjs :: awareness cursors, undo aligned" --status done --ref apps/web/sync.ts
+forkline fail D2.A --why "3.2GB RAM on 50MB docs"
+forkline parked                    # every road not taken
+forkline revive D2.B --why "server-authoritative, bounded memory"
+forkline resume                    # after a compact: one call, full picture
+forkline context D2.B              # one node: lineage, siblings, notes, refs
+forkline export --md               # Mermaid
+```
+
+`forkline --help` lists everything. Run any command from a subdirectory — like git, Forkline finds the nearest `.forkline/` upwards.
+
+## Desktop app
+
+Download an installer from [Releases](https://github.com/Init-Blank-Studio/forkline/releases), or run `forkline ui` (uses a local Electron, or fetches it once via `npx`).
+
+| Key | Action | | Key | Action |
+|---|---|---|---|---|
+| Wheel / drag | zoom / pan | | <kbd>Space</kbd> | replay history |
+| <kbd>F</kbd> | fit to window | | <kbd>←</kbd> <kbd>→</kbd> | step through events |
+| <kbd>H</kbd> | jump to HEAD | | <kbd>L</kbd> | back to live |
+| <kbd>Ctrl</kbd> <kbd>K</kbd> | search | | <kbd>B</kbd> | toggle sidebar |
+
+## Try it
+
+```bash
+git clone https://github.com/Init-Blank-Studio/forkline && cd forkline
+npm install
+npm run demo
+```
+
+## FAQ
+
+**Isn't this just ADRs?** Architecture Decision Records are written by humans, after the fact, for big decisions. Forkline is written by agents as they work, at the granularity agents fork — and it keeps the losing options alive and revivable.
+
+**Does it replace my agent's notes / memory files?** No. It records only the forks in direction. Keep your progress logs; Forkline is the map of choices between them.
+
+**Will agents spam it?** The protocol says not to log trivial actions — only nodes that change direction. `resume` stays compact regardless.
+
+**Where is data stored?** Only in your repo, in `.forkline/events.jsonl`. No server, no telemetry.
+
+## Roadmap
+
+- VS Code / Cursor panel
+- Link nodes to PRs and issues automatically
+- Branch-aware views (show which git branch each route lives on)
+- Team sync without git
+
+## Contributing
+
+Issues and PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). `npm test` runs the suite (model, CLI, concurrency, MCP).
+
+## License
+
+[MIT](LICENSE)

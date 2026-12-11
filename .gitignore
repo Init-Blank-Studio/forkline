@@ -1,0 +1,9 @@
+node_modules/
+dist/
+demo-project/
+forkline-demo/
+*.peek.png
+.DS_Store
+Thumbs.db
+.forkline/.lock
+launch/

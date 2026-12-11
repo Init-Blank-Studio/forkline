@@ -1,0 +1,197 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, nativeTheme, screen } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const Store = require('../lib/store');
+const Model = require('../lib/model');
+
+const userFile = (name) => path.join(app.getPath('userData'), name);
+const SHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').split('=')[1];
+const GIF = (process.argv.find((a) => a.startsWith('--record-gif=')) || '').split('=')[1];
+const OFFSCREEN = !!(SHOT || GIF);
+
+let win = null;
+let watched = null; // { root, watcher, poll, size, mtime }
+
+// ───────── persistence ─────────
+function readJSON(name, fallback) { try { return JSON.parse(fs.readFileSync(userFile(name), 'utf8')); } catch (_) { return fallback; } }
+function writeJSON(name, value) {
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(userFile(name), JSON.stringify(value)); } catch (_) {}
+}
+function pushRecent(dir) { writeJSON('recent.json', [dir, ...readJSON('recent.json', []).filter((d) => d !== dir)].slice(0, 12)); }
+
+function argDir() {
+  const args = process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => !a.startsWith('--') && a !== '.');
+  return args[0] ? path.resolve(args[0]) : null;
+}
+
+function windowBounds() {
+  const saved = readJSON('window.json', null);
+  const fallback = { width: 1480, height: 920 };
+  if (!saved || OFFSCREEN) return fallback;
+  const visible = screen.getAllDisplays().some(({ workArea: a }) =>
+    saved.x < a.x + a.width - 100 && saved.x + saved.width > a.x + 100 && saved.y >= a.y - 20 && saved.y < a.y + a.height - 100);
+  return visible ? saved : fallback;
+}
+
+// ───────── window ─────────
+function createWindow() {
+  nativeTheme.themeSource = 'dark';
+  const b = windowBounds();
+  win = new BrowserWindow({
+    ...b, minWidth: 980, minHeight: 640,
+    ...(OFFSCREEN ? { x: -4000, y: 0, width: 1480, height: 920 } : {}),
+    backgroundColor: '#07080c',
+    title: 'Forkline',
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 14 } } : { titleBarOverlay: { color: '#00000000', symbolColor: '#8b90a0', height: 44 } }),
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: !OFFSCREEN
+    }
+  });
+  if (readJSON('window.json', {}).maximized && !OFFSCREEN) win.maximize();
+
+  // The renderer is a local, static UI: it never navigates or opens windows.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', () => (OFFSCREEN ? win.showInactive() : win.show()));
+
+  const saveBounds = () => { if (!win || OFFSCREEN) return; writeJSON('window.json', { ...win.getNormalBounds(), maximized: win.isMaximized() }); };
+  win.on('close', saveBounds);
+
+  if (SHOT) {
+    win.webContents.once('did-finish-load', () => setTimeout(async () => {
+      if (process.env.FORKLINE_SHOT_EVAL) { // dev: put the UI into a state before capturing
+        await win.webContents.executeJavaScript(process.env.FORKLINE_SHOT_EVAL);
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      fs.writeFileSync(SHOT, (await win.webContents.capturePage()).toPNG());
+      app.quit();
+    }, +(process.env.FORKLINE_SHOT_DELAY || 4200)));
+  }
+  if (GIF) require('./record').recordGif(win, GIF).then(() => app.quit(), (e) => { console.error(e); app.quit(); });
+}
+
+// ───────── file watching ─────────
+function stopWatch() {
+  if (!watched) return;
+  try { watched.watcher && watched.watcher.close(); } catch (_) {}
+  clearInterval(watched.poll);
+  watched = null;
+}
+
+function startWatch(root) {
+  stopWatch();
+  const file = Store.logPath(root);
+  const w = watched = { root, size: -1, mtime: 0 };
+  const check = () => {
+    if (watched !== w) return;
+    try {
+      const st = fs.statSync(file);
+      if (st.size === w.size && st.mtimeMs === w.mtime) return;
+      w.size = st.size; w.mtime = st.mtimeMs;
+      win && !win.isDestroyed() && win.webContents.send('log-changed', fs.readFileSync(file, 'utf8'));
+    } catch (_) {}
+  };
+  try { const st = fs.statSync(file); w.size = st.size; w.mtime = st.mtimeMs; } catch (_) {}
+  let t = null;
+  try { w.watcher = fs.watch(path.dirname(file), () => { clearTimeout(t); t = setTimeout(check, 60); }); } catch (_) {}
+  w.poll = setInterval(check, 1200); // fallback for network drives and editors that swap files
+}
+
+// ───────── IPC ─────────
+const isStr = (v, max = 4000) => typeof v === 'string' && v.length <= max;
+
+/** The UI may only perform the handful of writes its buttons offer — validate everything. */
+function validateBody(root, body) {
+  if (!body || typeof body !== 'object') return null;
+  const { state } = Store.load(root);
+  const n = isStr(body.target, 64) && state.nodes.get(body.target);
+  if (!n) return null;
+  if (body.op === 'choose' && n.type === 'option') return { op: 'choose', target: n.id, why: isStr(body.why) ? body.why : '' };
+  if (body.op === 'note' && isStr(body.text) && body.text.trim()) return { op: 'note', target: n.id, text: body.text.trim() };
+  if (body.op === 'status') {
+    const ok = n.type === 'option' ? Model.OPTION_STATUS : n.type === 'step' ? Model.STEP_STATUS : [];
+    if (ok.includes(body.status) && body.status !== 'chosen') return { op: 'status', target: n.id, status: body.status, why: isStr(body.why) ? body.why : '' };
+  }
+  return null;
+}
+
+ipcMain.handle('open-project', (_e, dir) => {
+  if (!isStr(dir, 4096)) return { error: 'bad-path' };
+  const root = Store.findRoot(dir);
+  if (!root) return { error: 'no-forkline', dir };
+  pushRecent(root);
+  const text = fs.readFileSync(Store.logPath(root), 'utf8');
+  startWatch(root);
+  win.setTitle(`Forkline — ${path.basename(root)}`);
+  return { root, text };
+});
+
+ipcMain.handle('pick-folder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+ipcMain.handle('init-project', (_e, dir, lang) => {
+  if (!isStr(dir, 4096) || !fs.existsSync(dir)) return null;
+  const r = Store.init(dir, null, 'human');
+  require('../lib/protocol').install(r.root, { lang: lang === 'zh' ? 'zh' : 'en' });
+  return r.root;
+});
+
+ipcMain.handle('initial', () => ({
+  dir: argDir(), recent: readJSON('recent.json', []), prefs: readJSON('prefs.json', {}),
+  offscreen: OFFSCREEN, select: process.env.FORKLINE_SHOT_SELECT || null, focus: process.env.FORKLINE_SHOT_FOCUS || null,
+  lang: process.env.FORKLINE_LANG || null
+}));
+
+ipcMain.handle('set-pref', (_e, key, value) => {
+  if (!['lang', 'sidebar'].includes(key)) return false;
+  const p = readJSON('prefs.json', {}); p[key] = value; writeJSON('prefs.json', p);
+  return true;
+});
+
+ipcMain.handle('append', (_e, body) => {
+  if (!watched) return { error: 'no project' };
+  const clean = validateBody(watched.root, body);
+  if (!clean) return { error: 'rejected' };
+  try { return { ev: Store.append(watched.root, 'human', () => clean) }; } catch (e) { return { error: e.message }; }
+});
+
+ipcMain.handle('copy', (_e, text) => { if (isStr(text, 20000)) clipboard.writeText(text); return true; });
+ipcMain.handle('reveal', () => { if (watched) shell.showItemInFolder(Store.logPath(watched.root)); return true; });
+
+ipcMain.handle('export-png', async () => {
+  const img = await win.webContents.capturePage();
+  const r = await dialog.showSaveDialog(win, { defaultPath: 'forkline.png', filters: [{ name: 'PNG', extensions: ['png'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, img.toPNG());
+  return r.filePath;
+});
+
+// ───────── lifecycle ─────────
+if (!OFFSCREEN && !app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', (_e, argv) => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+    const dir = argv.slice(1).filter((a) => !a.startsWith('--') && a !== '.').pop();
+    if (dir && fs.existsSync(dir)) win.webContents.send('open-dir', path.resolve(dir));
+  });
+  app.whenReady().then(createWindow);
+  app.on('window-all-closed', () => { stopWatch(); app.quit(); });
+}

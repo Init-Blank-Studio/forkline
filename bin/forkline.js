@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+'use strict';
+const path = require('path');
+const { spawn } = require('child_process');
+const I18n = require('../lib/i18n');
+const Store = require('../lib/store');
+const { commands } = require('../lib/commands');
+const pkg = require('../package.json');
+
+const HELP = {
+  en: `forkline ${pkg.version} — decision lineage for multi-agent development
+
+Usage: forkline <command> [args] [--agent name] [--dir project] [--lang en|zh]
+
+Record
+  init [--name N] [--all] [--lang en|zh]  set up .forkline/ and write the agent protocol
+                                          into CLAUDE.md + AGENTS.md (--all adds GEMINI.md)
+  decide "<question>" -o "A: option :: details" -o "B: ..." [--after ID] [--context text]
+  option <D#> "C: option :: details"      add an option to an existing decision
+  choose <D#.X> [--why text]              choose an option (others become parked)
+  revive <D#.X> [--why text]              go back to an alternative route (= choose)
+  park | reject | fail <D#.X> [--why]     park / reject / mark as tried-and-failed
+  step "<what happened>" [--after ID] [--detail text] [--status active|done|failed|blocked]
+  done <S#> | status <ID> <status> [--why]
+  note <ID> "<text>"    edit <ID> [--title] [--detail]    focus <ID>
+  --ref <path|commit>    (repeatable) anchor any write to files or commits
+  A title can carry details inline: "Short title :: everything else"
+
+Read (how agents recover context after a compact)
+  resume                 ONE call after a compact: current route, open forks, pitfalls, parked routes
+  show [--json]          the whole lineage as a text tree
+  context [ID]           one node: lineage, sibling options, notes
+  parked                 every road not taken (parked / failed options)
+  log [-n 20]            raw event stream
+  export [--md]          Mermaid flowchart (--md wraps it in a code fence for PRs / READMEs)
+
+Other
+  ui [dir]               open the desktop app
+  mcp [--agent name]     run as an MCP server over stdio
+  protocol [agent]       print the agent protocol
+  demo [--dir D]         create a sample project
+
+Agent identity: --agent claude|codex|antigravity|... or FORKLINE_AGENT`,
+  zh: `forkline ${pkg.version} — 多智能体开发的决策谱系（每一个分叉、每一条没走的路）
+
+用法: forkline <命令> [参数] [--agent 名字] [--dir 项目目录] [--lang en|zh]
+
+记录
+  init [--name 名称] [--all] [--lang en|zh]  初始化 .forkline/，并把协议写入 CLAUDE.md + AGENTS.md（--all 同时写 GEMINI.md）
+  decide "<问题>" -o "A: 方案 :: 细节" -o "B: ..." [--after ID] [--context 背景]
+  option <D#> "C: 方案 :: 细节"         给已有决策追加方案
+  choose <D#.X> [--why 理由]           选定方案（其余待定方案自动变为"搁置"）
+  revive <D#.X> [--why 理由]           回到某条备选路线（= choose）
+  park | reject | fail <D#.X> [--why]  搁置 / 否决 / 标记已试过但失败
+  step "<做了什么>" [--after ID] [--detail 细节] [--status active|done|failed|blocked]
+  done <S#> | status <ID> <状态> [--why]
+  note <ID> "<备注>"     edit <ID> [--title] [--detail]     focus <ID>
+  --ref <路径|commit>    （可重复）把任意写入锚定到文件或提交
+  标题可以内联细节: "简短标题 :: 其余内容"
+
+查看（智能体在 compact 之后恢复上下文用）
+  resume                 compact 后只需这一条：当前路线、待决分叉、踩过的坑、搁置的路线
+  show [--json]          文本树：完整谱系
+  context [ID]           某节点的来龙去脉 + 同级备选方案 + 备注
+  parked                 所有"没走的路"（搁置/失败的方案）
+  log [-n 20]            事件流水
+  export [--md]          导出 Mermaid 流程图（--md 包上代码块，可直接贴进 PR / README）
+
+其他
+  ui [目录]              打开桌面应用
+  mcp [--agent 名字]     作为 MCP 服务器运行（stdio）
+  protocol [agent]       打印给智能体的协议说明
+  demo [--dir 目录]      生成示例项目
+
+智能体身份: --agent claude|codex|antigravity|... 或环境变量 FORKLINE_AGENT`
+};
+
+const BOOL = new Set(['all', 'json', 'help', 'version', 'mermaid', 'md']);
+
+function parseArgs(argv) {
+  const pos = [], flags = {}, options = [], refs = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-o' || a === '--option') { if (argv[i + 1] !== undefined) options.push(argv[++i]); continue; }
+    if (a === '--ref' || a === '-r') { if (argv[i + 1] !== undefined) refs.push(argv[++i]); continue; }
+    if (a === '-n') { flags.n = argv[++i]; continue; }
+    if (a === '-h') { flags.help = true; continue; }
+    if (a === '-v') { flags.version = true; continue; }
+    if (a.startsWith('--') && a.length > 2) {
+      const eq = a.indexOf('=');
+      if (eq > 0) { flags[a.slice(2, eq)] = a.slice(eq + 1); continue; }
+      const k = a.slice(2), nx = argv[i + 1];
+      if (BOOL.has(k) || nx === undefined || /^--[a-z]/.test(nx)) flags[k] = true;
+      else { flags[k] = nx; i++; }
+      continue;
+    }
+    pos.push(a);
+  }
+  return { pos, flags, options, refs };
+}
+
+function detectAgent(flags) {
+  if (typeof flags.agent === 'string' && flags.agent) return flags.agent.toLowerCase();
+  const e = process.env;
+  if (e.FORKLINE_AGENT) return e.FORKLINE_AGENT.toLowerCase();
+  if (e.CLAUDECODE) return 'claude';
+  if (e.CODEX_SANDBOX || e.CODEX_SANDBOX_NETWORK_DISABLED) return 'codex';
+  if (e.GEMINI_CLI) return 'gemini';
+  return 'human';
+}
+
+function die(msg, code = 1) { process.stderr.write('forkline: ' + msg + '\n'); process.exit(code); }
+
+function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const { pos, flags, options, refs } = parseArgs(rest);
+  if (typeof flags.lang === 'string') I18n.setLang(flags.lang);
+  const t = I18n.t;
+  const agent = detectAgent(flags);
+  const s = (v) => (typeof v === 'string' ? v : undefined);
+
+  if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help' || flags.help) return console.log(HELP[I18n.getLang()]);
+  if (cmd === '-v' || cmd === '--version' || cmd === 'version') return console.log(pkg.version);
+
+  if (cmd === 'init') {
+    const dir = path.resolve(s(flags.dir) || process.cwd());
+    const r = Store.init(dir, s(flags.name), agent);
+    console.log(t(r.created ? 'cli.initDone' : 'cli.initExists', { dir: path.join(r.root, Store.DIR) }));
+    for (const f of require('../lib/protocol').install(r.root, { all: !!flags.all, lang: I18n.getLang() })) console.log(t('cli.protocolWritten', { file: f }));
+    return;
+  }
+  if (cmd === 'protocol') return console.log(require('../lib/protocol').text(pos[0] || 'your-name', '', I18n.getLang()));
+  if (cmd === 'demo') {
+    const dir = path.resolve(s(flags.dir) || 'forkline-demo');
+    require('../lib/demo').create(dir, I18n.getLang());
+    return console.log(t('cli.demo', { dir }));
+  }
+  if (cmd === 'ui') return openUI(path.resolve(pos[0] || s(flags.dir) || process.cwd()));
+  if (cmd === 'mcp') return require('../lib/mcp').serve({ agent: typeof flags.agent === 'string' ? flags.agent : null, dir: s(flags.dir) });
+
+  const root = Store.findRoot(s(flags.dir) || process.cwd());
+  if (!root) die(t('cli.noRoot'));
+
+  const argsFor = {
+    decide: () => ({ question: pos[0], options, context: s(flags.context), after: s(flags.after), refs }),
+    option: () => ({ id: pos[0], option: pos[1] }),
+    choose: () => ({ id: pos[0], why: s(flags.why), refs }),
+    revive: () => ({ id: pos[0], why: s(flags.why), refs }),
+    park: () => ({ id: pos[0], why: s(flags.why), refs }),
+    reject: () => ({ id: pos[0], why: s(flags.why), refs }),
+    fail: () => ({ id: pos[0], why: s(flags.why), refs }),
+    done: () => ({ id: pos[0], why: s(flags.why), refs }),
+    status: () => ({ id: pos[0], status: pos[1], why: s(flags.why), refs }),
+    step: () => ({ title: pos[0], detail: s(flags.detail), status: s(flags.status), after: s(flags.after), refs }),
+    note: () => ({ id: pos[0], text: pos[1], refs }),
+    resume: () => ({}),
+    export: () => ({ markdown: !!flags.md }),
+    edit: () => ({ id: pos[0], title: s(flags.title), detail: s(flags.detail) }),
+    focus: () => ({ id: pos[0] }),
+    show: () => ({ json: !!flags.json }),
+    context: () => ({ id: pos[0] }),
+    parked: () => ({}),
+    log: () => ({ n: flags.n })
+  };
+  if (!argsFor[cmd]) die(t('cli.unknown', { cmd }) + '\n\n' + HELP[I18n.getLang()]);
+  try {
+    console.log(commands[cmd](root, agent, argsFor[cmd]()));
+  } catch (e) {
+    die(e.message);
+  }
+}
+
+function openUI(dir) {
+  const appDir = path.join(__dirname, '..');
+  let electron = null;
+  try { electron = require('electron'); } catch (_) {}
+  let child;
+  if (typeof electron === 'string') {
+    child = spawn(electron, [appDir, dir], { detached: true, stdio: 'ignore' });
+  } else {
+    // The CLI ships without Electron so agents get a zero-dependency install; fetch it on first UI launch.
+    const ver = (pkg.devDependencies && pkg.devDependencies.electron) || 'latest';
+    process.stderr.write(`forkline: launching the desktop app via npx electron@${ver} (first run downloads it)…\n`);
+    const win = process.platform === 'win32';
+    const q = (a) => (win && /[\s&()^]/.test(a) ? `"${a}"` : a); // cmd.exe needs quoting when shell is used
+    child = spawn(win ? 'npx.cmd' : 'npx', ['--yes', `electron@${ver}`, appDir, dir].map(q), { detached: true, stdio: 'ignore', shell: win });
+  }
+  child.on('error', (e) => die(e.message));
+  child.unref();
+  console.log(I18n.t('cli.uiOpened', { dir }));
+}
+
+main();

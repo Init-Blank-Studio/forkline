@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 — 2026-12-11
+
+- Incoming routes meet at one junction above each shared block. Click the junction to inspect or disconnect individual routes.
+
 ## 0.1.3 — 2026-12-11
 
 - Hold Shift and drag each branch onto a shared destination to join parallel routes. Remove individual incoming links in the drawer or undo with Ctrl/Cmd+Z.

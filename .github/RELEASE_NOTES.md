@@ -4,6 +4,8 @@ A live decision map for multi-agent development — every fork, every option, wh
 
 ### Install
 
+In v0.1.4 incoming routes meet at one junction above the destination. Click the junction to inspect its connections.
+
 **New in v0.1.3** — Shift-drag a branch onto a shared destination to add a connection. The destination keeps its existing inputs and downstream routes.
 
 In v0.1.2 you can drag blocks to connect routes and insert steps on existing lines. Hold the left mouse button on a block and click the right button to disconnect it from its parent. Undo with Ctrl+Z or Cmd+Z.
@@ -32,6 +34,8 @@ cd your-project && forkline init && forkline ui
 The installers are **not code-signed** yet. Windows: SmartScreen → *More info* → *Run anyway*. macOS: right-click the app → *Open* → *Open* (first launch only). Linux: `chmod +x` the AppImage.
 
 ### 中文
+
+v0.1.4 将多条输入线汇于卡片上方的一个节点，再由一条短线接入卡片。点击汇合点可查看和断开各条连线。
 
 **v0.1.3 支持多路汇合。** 按住 Shift，把分支拖到同一个目标块上，即可逐条增加连线。右侧面板可以单独断开每条线。
 

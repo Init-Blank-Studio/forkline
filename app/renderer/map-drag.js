@@ -120,7 +120,8 @@ function bindMapDrag() {
       const a = drag.drop.merge ? p : pos(Array.isArray(l.after) ? id : l.after);
       const b = pos(l.target);
       const line = document.createElementNS(SVGNS, 'path');
-      line.setAttribute('d', edgePath({ x1: a.x + a.w / 2, y1: a.y + a.h, x2: b.x + b.w / 2, y2: b.y }));
+      const joins = Array.isArray(l.after) && l.after.length > 1;
+      line.setAttribute('d', edgePath({ x1: a.x + a.w / 2, y1: a.y + a.h, x2: b.x + b.w / 2, y2: b.y - (joins ? stemLength : 0) }));
       preview.appendChild(line);
     }
   }

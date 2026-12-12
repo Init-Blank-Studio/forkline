@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 — 2026-12-12
+
+- Refresh project history with F5 or opt in to a per-project 3 or 5 minute schedule. Review each source with its own CLI and retain failed batches for retry.
+- Read Antigravity CLI summaries alongside desktop search indexes.
+
 ## 0.1.5 — 2026-12-12
 
 - Select and move groups without changing routes. Tidy the whole map with A and undo layout edits with Ctrl/Cmd+Z.

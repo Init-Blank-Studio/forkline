@@ -4,6 +4,8 @@ A live decision map for multi-agent development — every fork, every option, wh
 
 ### Install
 
+**0.1.6** Press F5 to refresh project history once or every 3 or 5 minutes. Right-click refresh to change or disable. Each source uses its own signed-in CLI and account quota. Generated nodes are saved in the project log.
+
 **0.1.5** Drag blank space to select and move multiple blocks. Press A to tidy the entire map, Ctrl/Cmd+Z to undo. Pan with Alt-drag or the middle button. Install this build once to enable startup updates on Windows and Linux AppImage. macOS offers a download prompt.
 
 In v0.1.4 incoming routes meet directly at the top center of the destination. Click the destination block to inspect its connections.
@@ -36,6 +38,8 @@ cd your-project && forkline init && forkline ui
 The installers are **not code-signed** yet. Windows: SmartScreen → *More info* → *Run anyway*. macOS: right-click the app → *Open* → *Open* (first launch only). Linux: `chmod +x` the AppImage.
 
 ### 中文
+
+**0.1.6** 点刷新或按 F5，可选仅本次、每 3 分钟或每 5 分钟，右键修改或关闭。Claude Code、Codex、Antigravity 各自归纳本项目的历史摘录，使用各自登录账号的额度，生成的节点写入项目记录。
 
 **0.1.5** 空白处左键框选，拖动选中块即可整组移动。按 A 整理全图，Ctrl/Cmd+Z 撤销。按住 Alt 加左键或用中键平移。旧版请先手动安装一次本版，以后 Windows 和 Linux AppImage 启动时自动下载新版，退出时安装。macOS 提示下载。
 

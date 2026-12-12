@@ -120,6 +120,10 @@ kbd { font: 10.5px var(--mono); color: var(--ink-3); padding: 2px 6px; border-ra
 #stage { position: absolute; top: 44px; left: var(--sb); right: 0; bottom: 0; overflow: hidden; z-index: 1; cursor: grab; transition: left .6s var(--ease); }
 #app.sb-hidden #stage, #app.no-project #stage { left: 0; }
 #stage.panning { cursor: grabbing; }
+#btnRefresh { position: relative; }
+#btnRefresh.auto::after { content: ''; position:absolute; bottom:3px; right:3px; width:5px; height:5px; border-radius:50%; background:var(--teal); }
+#btnRefresh.busy svg { animation: refreshing 1.2s linear infinite; color:var(--teal); }
+@keyframes refreshing { to { transform:rotate(360deg); } }
 #stage.group-drag { cursor: grabbing; }
 #stage.group-drag .edge path, #stage.group-drag .node, #stage.group-drag .block { transition: none; }
 .picked > .card, .picked > .bx { outline: 2.5px solid var(--teal); outline-offset: 4px; }

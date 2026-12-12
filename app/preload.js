@@ -5,6 +5,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('forkline', {
   initial: () => ipcRenderer.invoke('initial'),
   openProject: (dir) => ipcRenderer.invoke('open-project', dir),
+  refreshHistory: (root, settings, lang) => ipcRenderer.invoke('refresh-history', root, settings, lang),
+  onRefresh: fn => ipcRenderer.on('refresh-state', (_e, state) => fn(state)),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   initProject: (dir, lang) => ipcRenderer.invoke('init-project', dir, lang),
   append: (body) => ipcRenderer.invoke('append', body),

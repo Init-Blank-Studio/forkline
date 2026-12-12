@@ -115,6 +115,10 @@ Open a project folder, or launch it from a project with `forkline ui`. The map u
 | <kbd>H</kbd> | jump to HEAD | | <kbd>L</kbd> | back to live |
 | <kbd>Ctrl</kbd> <kbd>K</kbd> | search | | <kbd>B</kbd> | toggle sidebar |
 
+### Refresh project history
+
+Use the refresh button or F5 to run once or every 3 or 5 minutes while this project is open. Right-click the button to change or disable the schedule. Each source sends one batch of unreviewed workspace excerpts and recent same-source titles to its own signed-in CLI (Claude Code, Codex or Antigravity). This uses account quota. Summaries enter the shared project log. Nothing is sent on idle checks. Failed batches stay pending. Use current CLIs with structured output support. Antigravity requires Node 22.13+ with SQLite and may only expose summaries.
+
 ## Try it
 
 ```bash

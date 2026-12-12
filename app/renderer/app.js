@@ -653,6 +653,24 @@ async function openDir(dir) {
   }
   $('#initBox').hidden = true;
   load(r.root, r.text);
+  showRefresh({ root: r.root, minutes: r.minutes });
+}
+
+function showRefresh({ root, minutes, busy, manual, results }) {
+  if (root !== st.root) return;
+  const btn = $('#btnRefresh');
+  btn.disabled = !api.refreshHistory;
+  btn.classList.toggle('busy', !!busy);
+  btn.classList.toggle('auto', !!minutes);
+  const lines = Object.entries(results || {}).map(([source, r]) => {
+    const status = r.error ? t('refresh.' + r.error) : '+' + r.added + (r.remaining ? ' …' : '');
+    return agentName(source) + ' ' + status;
+  });
+  btn.title = [t('ui.refresh'), minutes && t('refresh.interval', { n: minutes }), ...lines].filter(Boolean).join('\n');
+  btn.setAttribute('aria-label', btn.title);
+  if (results && (manual || Object.values(results).some(r => r.error || r.added))) {
+    toast(esc(lines.join(' · ')), Object.values(results).some(r => r.error) ? 'var(--failed)' : 'var(--teal)');
+  }
 }
 
 async function pick() { const d = await api.pickFolder(); if (d) openDir(d); }
@@ -663,6 +681,13 @@ function renderRecent(list) {
 
 /* ───────────────────────── interaction ───────────────────────── */
 function bind() {
+  const refresh = settings => {
+    if (st.root && api.refreshHistory) api.refreshHistory(st.root, settings, I.getLang())
+      .catch(() => toast(esc(t('refresh.failed')), 'var(--failed)'));
+  };
+  $('#btnRefresh').onclick = () => refresh(false);
+  $('#btnRefresh').oncontextmenu = e => { e.preventDefault(); refresh(true); };
+  api.onRefresh?.(showRefresh);
   let drag = null;
   bindMapDrag();
   stage.addEventListener('pointerdown', (e) => {
@@ -774,6 +799,7 @@ function bind() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); search.focus(); search.select(); return; }
     if (e.target.matches('input, textarea') || !st.root || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
+    if (k === 'F5') { e.preventDefault(); refresh(false); return; }
     if (k === 'Escape') { if (st.sel) closeDrawer(); else if (st.query || st.agent) clearFilter(); }
     else if (k === 'a' || k === 'A') $('#tidyMap').click();
     else if (k === 'f' || k === 'F') fit();

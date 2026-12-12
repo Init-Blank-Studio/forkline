@@ -114,6 +114,7 @@ function createWindow() {
 // ───────── file watching ─────────
 function stopWatch() {
   if (!watched) return;
+  watched.refresh?.close();
   try { watched.watcher && watched.watcher.close(); } catch (_) {}
   clearInterval(watched.poll);
   watched = null;
@@ -163,8 +164,14 @@ ipcMain.handle('open-project', (_e, dir) => {
   pushRecent(root);
   const text = fs.readFileSync(Store.logPath(root), 'utf8');
   startWatch(root);
+  watched.refresh = require('./history-refresh').attach(win, root, readJSON, writeJSON);
   win.setTitle(`Forkline — ${path.basename(root)}`);
-  return { root, text };
+  return { root, text, minutes: watched.refresh.minutes };
+});
+
+ipcMain.handle('refresh-history', (_e, root, settings, lang) => {
+  if (!watched || root !== watched.root) return;
+  return watched.refresh.request(settings === true, lang === 'zh');
 });
 
 ipcMain.handle('pick-folder', async () => {

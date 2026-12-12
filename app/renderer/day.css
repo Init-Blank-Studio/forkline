@@ -1,0 +1,82 @@
+#btnTheme .moon, :root[data-theme="light"] #btnTheme .sun { display: none; }
+:root[data-theme="light"] #btnTheme .moon { display: block; }
+#btnTheme:hover .sun { color: #ffce72; }
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5fa;
+  --bg-2: #f8faff;
+  --surface: #fff;
+  --surface-2: #eef1fa;
+  --line: #2236631a;
+  --line-2: #22366330;
+  --ink: #19223a;
+  --ink-2: #44516b;
+  --ink-3: #5e6981;
+  --ink-4: #727d94;
+  --violet: #6243c6;
+  --teal: #007568;
+  --chosen: #355ec7;
+  --done: #087758;
+  --active: #6740cc;
+  --parked: #945c06;
+  --failed: #be354a;
+  --rejected: #6b7181;
+  --blocked: #aa460a;
+  --proposed: #55607a;
+  --float: 0 10px 32px -10px #25375926, 0 2px 6px #25375909;
+  --wash: #33447809;
+  --hover: #46559010;
+
+  ::-webkit-scrollbar-thumb { background-color: #39487238; }
+  ::-webkit-scrollbar-thumb:hover { background-color: #39487266; }
+  .aurora i { mix-blend-mode: multiply; opacity: .075; }
+  .noise { opacity: .02; }
+  #grid { background-image: radial-gradient(circle, #40568926 1px, transparent 1.3px); }
+  #topbar, #workspace, #sidebar { background: #fcfdffed; }
+  .brand svg, .glyph svg { filter: saturate(1.35) brightness(.77); }
+  .search, kbd, .chip, .play, .abtn, .note, .why, .sib, .rec, .welcome code,
+  #blank code, .refs code, .pbtn.ghost { background: var(--wash); }
+  .stat, .search:focus-within { background: white; }
+  .ibtn:hover, .alt:hover, .agent-row:hover, .sib:hover, .rec:hover, .hev:hover,
+  .abtn:hover, .projectTab:hover, .projectTab .tabClose:hover, .workspaceTools button:hover { background: var(--hover); }
+  #btnTheme:hover { color: var(--violet); }
+  .projectTab.current { background: #ebe8fc; border-color: #d3cbf6; }
+  .projectTab.current .tabName::before { background: var(--violet); }
+  #dayLines span { color: #545d84; background: #f9faffeb; border-color: #cdd4e9; }
+  #dayLines > div::after { background: linear-gradient(90deg, #8888bf88, transparent); }
+  .agent-row .bar, .tl-track::before { background: var(--line); }
+  .agent-row > i, .agent-row .bar i, .chip i, .tl-ticks i, .hev::before {
+    filter: brightness(.64) saturate(1.5);
+  }
+  .agent-row > i, .chip i { box-shadow: none; }
+  .edge .base { stroke: #95a2bb; }
+  .edge.dead .base { stroke: #bdc5d5; }
+  .edge.failed .base { stroke: #ce6877; }
+  .edge.on .base { stroke: #9178e5; filter: drop-shadow(0 1px 3px #7146d84a); }
+  .edge.on .flow { stroke: #5630bc; filter: drop-shadow(0 0 3px #a189ff); }
+  .edge.trace .base, #chainPreview path { stroke: var(--teal); }
+  .card, .option .card { background: white; border-color: #d6ddeb; box-shadow: var(--float); }
+  .card::before { background: radial-gradient(240px circle at var(--mx,50%) var(--my,50%), #7260de0e, transparent 60%); }
+  .node:not(.enter):not(.dim) > .card:hover { border-color: #b7bfda; box-shadow: 0 14px 34px -10px #25375933; }
+  .node.sel > .card, .block.sel > .bx { box-shadow: 0 0 0 3px #7455e41c, var(--float) !important; }
+  .step .card::after { box-shadow: none; }
+  .option.chosen .card { background: #f2f5ff; }
+  .option.failed .card { background: #fff4f5; }
+  .option.rejected .c-title { text-decoration-color: var(--ink-3); }
+  .block > .bx { background: #ebeafae6; box-shadow: var(--float); }
+  .block.open > .bx { background: #fff8ece8; }
+  .headtag { box-shadow: 0 3px 10px #7353c839; }
+  .zoomctl, #timeline, #drawer, #filterChip, .toast, .tl-tip, #blockDialog,
+  .map-ghost, .map-drag-hint { background: #ffffffef; box-shadow: var(--float); }
+  #drawer, #blockDialog { background: #fcfdfffa; box-shadow: 0 16px 54px #21356424; }
+  #blockDialog::backdrop { background: #1b27454d; }
+  #blockDialog :is(input,textarea), .notein { background: #f4f6fb; }
+  #connectHint { background: #edfffa; border-color: #a4d8cf; }
+  .tl-fill { background: linear-gradient(90deg, #c0b3f8, #8160e4 60%, #149887); }
+  .tl-handle { box-shadow: 0 0 0 3px #8264e5, 0 2px 9px #6043be66; }
+  .welcome h1 { color: var(--ink); background: none; }
+  .detach-link { background: #fff4f1; color: #982f28; border-color: #edbeb6; }
+  .detach-link code { color: #803e38; }
+  .detach-link:hover { background: #ffe6e1; border-color: #cc8679; }
+}

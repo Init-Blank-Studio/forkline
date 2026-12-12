@@ -112,10 +112,14 @@ Open a project folder, or launch it from a project with `forkline ui`. The map u
 | Wheel / Alt-drag or middle drag | zoom / pan | | <kbd>Space</kbd> | replay history |
 | Drag blank space | select blocks, then drag one to move the group | | <kbd>A</kbd> | tidy the entire map |
 | <kbd>F</kbd> | fit to window | | <kbd>←</kbd> <kbd>→</kbd> | step through events |
-| <kbd>H</kbd> | jump to HEAD | | <kbd>L</kbd> | back to live |
+| <kbd>H</kbd> | cycle through HEADING nodes | | <kbd>L</kbd> | back to live |
 | <kbd>Ctrl</kbd> <kbd>K</kbd> | search | | <kbd>B</kbd> | toggle sidebar |
 
 ### Refresh project history
+
+Use the sun or moon button to switch between day and night. Forkline remembers your choice. Drag cards across date markers freely. Each parallel branch keeps its own HEADING and highlighted path.
+
+Use + to open another project. Background tabs continue monitoring their own logs and refresh schedules until closed. Switch with Ctrl+Tab. Use New block for an independent step, then Connect and click the source and destination. Existing inputs stay connected. Escape cancels and Ctrl/Cmd+Z undoes a link.
 
 Use the refresh button or F5 to run once or every 3 or 5 minutes while this project is open. Right-click the button to change or disable the schedule. Each source sends one batch of unreviewed workspace excerpts and recent same-source titles to its own signed-in CLI (Claude Code, Codex or Antigravity). This uses account quota. Summaries enter the shared project log. Nothing is sent on idle checks. Failed batches stay pending. Use current CLIs with structured output support. Antigravity requires Node 22.13+ with SQLite and may only expose summaries.
 

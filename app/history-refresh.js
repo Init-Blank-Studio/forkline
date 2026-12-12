@@ -56,6 +56,6 @@ function attach(win, root, readJSON, writeJSON) {
     } finally { choosing = false; if (!job) schedule(); }
   }
   schedule(3500);
-  return { request, minutes, close() { closed = true; clearTimeout(timer); job?.abort(); } };
+  return { request, get minutes() { return minutes; }, close() { closed = true; clearTimeout(timer); job?.abort(); } };
 }
 module.exports = { attach };

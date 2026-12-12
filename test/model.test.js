@@ -12,6 +12,23 @@ test('parseLog skips bad lines and repairs seq', () => {
   assert.deepEqual(events.map((e) => e.seq), [1, 2]);
 });
 
+test('detaching a merge successor preserves all six upstream edges and both headings', () => {
+  const s = M.reduce([null,'S1','S1','S1','S2','S5'].map((after,i) =>
+    ev(i+1, 'step', {id:'S'+(i+1), after, status:i===5?'active':'done'})));
+  const relink = (seq,target,from,after) => M.apply(s,ev(seq,'relink',{links:[{target,from,after}]}));
+  relink(7,'S5','S2',['S2','S3','S4']);
+  assert.deepEqual([...M.headings(s)],['S6']);
+  relink(8,'S6','S5',null);
+  assert.deepEqual([...M.headings(s)],['S5','S6']);
+  const lit = M.upstream(s,M.headings(s));
+  assert.equal(lit.length,6);
+  assert.equal(lit.flatMap(id=>M.predecessors(s.nodes.get(id))).length,6);
+  relink(9,'S6',null,'S5');
+  assert.deepEqual([...M.headings(s)],['S6']);
+  relink(10,'S5',['S2','S3','S4'],['S2','S3']);
+  assert.deepEqual([...M.headings(s)],['S4','S6']);
+});
+
 test('choose parks undecided siblings and moves HEAD', () => {
   const s = M.reduce([
     ev(1, 'decide', { id: 'D1', title: 'q', options: [{ key: 'A', title: 'a' }, { key: 'B', title: 'b' }, { key: 'C', title: 'c' }] }),
@@ -23,6 +40,7 @@ test('choose parks undecided siblings and moves HEAD', () => {
   assert.equal(s.nodes.get('D1.C').status, 'rejected');
   assert.equal(s.nodes.get('D1').status, 'resolved');
   assert.equal(s.head, 'D1.A');
+  assert.deepEqual([...M.headings(s)], ['D1.A']);
 });
 
 test('reviving an alternative parks the previous choice and clears its stale rationale', () => {

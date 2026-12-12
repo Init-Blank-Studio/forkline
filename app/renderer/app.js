@@ -53,6 +53,13 @@ const els = new Map();   // node id -> element
 const edges = new Map(); // edge key -> <g>
 
 /* ───────────────────────── i18n ───────────────────────── */
+function applyTheme(theme) {
+  const button = $('#btnTheme');
+  document.documentElement.dataset.theme = theme;
+  button.dataset.i18nTitle = theme === 'light' ? 'ui.dark' : 'ui.light';
+  button.title = t(button.dataset.i18nTitle);
+  button.setAttribute('aria-label', button.title);
+}
 function applyStatic() {
   document.documentElement.lang = I.getLang() === 'zh' ? 'zh-CN' : 'en';
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
@@ -65,6 +72,7 @@ function applyStatic() {
 function setLang(l) {
   I.setLang(l);
   applyStatic();
+  drawTabs();
   api.setPref('lang', l);
   for (const el of els.values()) el.firstElementChild._html = null; // force re-render of card text
   $('#alts')._k = null; $('#tlTicks')._n = null; $('#drawerBody')._k = null;
@@ -72,107 +80,28 @@ function setLang(l) {
 }
 
 /* ───────────────────────── layout ───────────────────────── */
-function layout(m) {
-  const W = new Map(), pos = new Map(), order = [];
-  const kids = (id) => (m.children.get(id) || []).filter(child => m.nodes.get(child).after === id);
-  const blockW = (d) => { const n = Math.max(1, d.options.length); return n * S.optW + (n - 1) * S.optGap + 2 * S.pad; };
-  const blockH = S.head + S.optH + S.pad;
-  const groups = (d) => {
-    const g = [];
-    for (const o of d.options) { const k = kids(o); if (k.length) g.push(k); }
-    const dk = kids(d.id); if (dk.length) g.push(dk);
-    return g;
-  };
-  const rowW = (ids) => (ids.length ? ids.reduce((s, i) => s + w(i), 0) + (ids.length - 1) * S.hGap : 0);
-  const groupsW = (gs) => gs.reduce((s, g) => s + rowW(g), 0) + Math.max(0, gs.length - 1) * S.hGap;
-  function w(id) {
-    if (W.has(id)) return W.get(id);
-    const n = m.nodes.get(id);
-    const v = n.type === 'decision' ? Math.max(blockW(n), groupsW(groups(n))) : Math.max(S.stepW, rowW(kids(id)));
-    W.set(id, v);
-    return v;
-  }
-  function placeRow(ids, x, y) { for (const id of ids) { place(id, x, y); x += w(id) + S.hGap; } }
-  function place(id, x, y) {
-    const n = m.nodes.get(id), ww = w(id);
-    order.push(id);
-    if (n.type === 'decision') {
-      const bw = blockW(n), bx = x + (ww - bw) / 2;
-      pos.set(id, { x: bx, y, w: bw, h: blockH });
-      n.options.forEach((o, i) => { order.push(o); pos.set(o, { x: bx + S.pad + i * (S.optW + S.optGap), y: y + S.head, w: S.optW, h: S.optH }); });
-      const gs = groups(n);
-      let gx = x + (ww - groupsW(gs)) / 2;
-      for (const g of gs) { placeRow(g, gx, y + blockH + S.vGap); gx += rowW(g) + S.hGap; }
-    } else {
-      pos.set(id, { x: x + (ww - S.stepW) / 2, y, w: S.stepW, h: S.stepH });
-      const k = kids(id);
-      placeRow(k, x + (ww - rowW(k)) / 2, y + S.stepH + S.vGap);
-    }
-  }
-  placeRow(m.roots, 0, 0);
-  // Lay out each shared block once, below its deepest incoming branch.
-  if (order.some(id => m.nodes.get(id).parents)) {
-    const depth = new Map(), rows = [];
-    function rank(id) {
-      if (depth.has(id)) return depth.get(id);
-      const node = m.nodes.get(id);
-      const level = node.type === 'option' ? rank(node.decision)
-        : Math.max(0, ...M.predecessors(node).map(p => rank(p) + 1));
-      depth.set(id, level);
-      return level;
-    }
-    for (const id of order) {
-      if (m.nodes.get(id).type === 'option') continue;
-      (rows[rank(id)] ||= []).push(id);
-    }
-    const widths = rows.map(row => row.reduce((sum, id) => sum + pos.get(id).w, 0) + S.hGap * (row.length - 1));
-    const widest = Math.max(...widths);
-    let y = 0;
-    rows.forEach((row, i) => {
-      // Keep siblings together and order converging routes by their upstream centers.
-      const centers = new Map(row.map(id => {
-        const parents = M.predecessors(m.nodes.get(id));
-        const sum = parents.reduce((total, key) => {
-          const p = pos.get(key);
-          return total + p.x + p.w / 2;
-        }, 0);
-        return [id, parents.length ? sum / parents.length : 0];
-      }));
-      row.sort((a, b) => centers.get(a) - centers.get(b));
-      let x = (widest - widths[i]) / 2;
-      for (const id of row) {
-        const p = pos.get(id);
-        for (const option of m.nodes.get(id).options || []) {
-          const q = pos.get(option);
-          q.x += x - p.x;
-          q.y += y - p.y;
-        }
-        p.x = x;
-        p.y = y;
-        x += p.w + S.hGap;
-      }
-      y += Math.max(...row.map(id => pos.get(id).h)) + S.vGap;
-    });
-  }
-  for (const [id, p] of pos) {
-    const n = m.nodes.get(id), offset = mapOffsets[n.decision || id];
-    if (offset) { p.x += offset.x; p.y += offset.y; }
-  }
+function layout(m) { return dayLayout(m, M, S, mapOffsets); }
 
-  const list = [];
-  for (const id of order) {
-    const n = m.nodes.get(id);
-    const parents = M.predecessors(n);
-    parents.forEach(from => {
-      const a = pos.get(from), b = pos.get(id);
-      list.push({ key: from + '>' + id, from, to: id, x1: a.x + a.w / 2, y1: a.y + a.h,
-        x2: b.x + b.w / 2, y2: b.y });
-    });
-  }
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const p of pos.values()) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x + p.w); maxY = Math.max(maxY, p.y + p.h); }
-  if (!pos.size) { minX = minY = 0; maxX = maxY = 1; }
-  return { pos, order, edges: list, bounds: { x: minX, y: minY, w: maxX - minX, h: maxY - minY } };
+// Keep dates legible and anchored to the viewport while panning horizontally.
+function renderDays() {
+  const layer = $('#dayLines');
+  const days = st.layout?.days || [];
+  const height = stage.clientHeight;
+  const visible = days.filter(d => {
+    const y = cam.y + d.y * cam.k;
+    return y >= -14 && y <= height + 14;
+  });
+  while (layer.childElementCount > visible.length) layer.lastChild.remove();
+  visible.forEach((day, i) => {
+    let line = layer.children[i];
+    if (!line) {
+      line = document.createElement('div');
+      line.appendChild(document.createElement('span'));
+      layer.appendChild(line);
+    }
+    if (line.firstChild.textContent !== day.date) line.firstChild.textContent = day.date;
+    line.style.transform = 'translateY(' + Math.round(cam.y + day.y * cam.k) + 'px)';
+  });
 }
 
 /* ───────────────────────── rendering ───────────────────────── */
@@ -182,9 +111,9 @@ function matches(n, q) {
   return [n.id, n.title, n.detail, n.why, ...(n.notes || []).map((x) => x.text)].join('\n').toLowerCase().includes(q);
 }
 
-function cardHTML(m, n) {
+function cardHTML(heading, n) {
   const s = nodeStatus(n);
-  const head = m.head === n.id ? '<div class="pulse"></div><span class="headtag">HEAD</span>' : '';
+  const head = heading ? '<div class="pulse"></div><span class="headtag">HEADING</span>' : '';
   const notes = (n.notes.length ? `<span>✎ ${n.notes.length}</span>` : '') + (n.sources && n.sources.length ? `<span class="imp" title="${esc(t('dr.source'))}">↺</span>` : '');
   if (n.type === 'step') {
     return `${head}<div class="c-top"><i class="dot"></i><span class="sid">${esc(n.id)}</span>${chip(n.updatedBy || n.createdBy)}</div>
@@ -197,27 +126,36 @@ function cardHTML(m, n) {
     <div class="c-foot"><span class="st">${L(s)}</span>${notes}<span class="tm">${s === 'proposed' ? '' : fmt(n.updatedAt)}</span></div>`;
 }
 
-function blockHTML(m, n) {
-  const head = m.head === n.id ? '<span class="headtag">HEAD</span>' : '';
+function blockHTML(heading, n) {
+  const head = heading ? '<span class="headtag">HEADING</span>' : '';
   return `${head}<div class="bh"><span class="diamond"><i></i></span>
     <div class="ttl"><b><span class="sid">${esc(n.id)}</span> ${esc(n.title)}</b><span>${esc(n.detail || t('ui.blockBy', { agent: agentName(n.createdBy), time: fmt(n.createdAt) }))}</span></div>
     <span class="bst">${L(n.status)}</span></div>`;
 }
 
 function edgePath(e) {
-  const dy = Math.max(28, (e.y2 - e.y1) * 0.55);
+  if (e.horizontal) {
+    const dx = (e.x2 - e.x1) * 0.55;
+    return `M${e.x1},${e.y1} C${e.x1 + dx},${e.y1} ${e.x2 - dx},${e.y2} ${e.x2},${e.y2}`;
+  }
+  const dy = (e.y2 - e.y1) * 0.55;
   return `M${e.x1},${e.y1} C${e.x1},${e.y1 + dy} ${e.x2},${e.y2 - dy} ${e.x2},${e.y2}`;
 }
 const setD = (p, d) => { p.style.d = `path("${d}")`; };
 
 function render(opts = {}) {
   const m = st.model = M.reduce(st.events, st.cursor);
+  if (!st.live && linking) setLinkMode(false);
+  $('#newBlock').disabled = !st.live || mapBusy;
+  $('#connectBlocks').disabled = !st.live || mapBusy || m.nodes.size < 2;
   $('#undoMap').disabled = !st.live || !mapUndo.length || mapBusy;
   $('#tidyMap').disabled = !st.live || !m.nodes.size || mapBusy;
   if (!st.live) mapSelection.clear();
   const Lo = st.layout = layout(m);
+  renderDays();
   appEl.classList.toggle('blank', m.nodes.size === 0);
-  const active = new Set(m.head && m.nodes.has(m.head) ? M.lineage(m, m.head) : []);
+  const headings = M.headings(m);
+  const active = new Set(M.upstream(m, headings));
   const trace = new Set(st.sel && m.nodes.has(st.sel) ? M.lineage(m, st.sel) : []);
   const q = st.query.trim().toLowerCase();
   const hitSet = new Set(q ? [...m.nodes.values()].filter((n) => matches(n, q)).map((n) => n.id) : []);
@@ -243,8 +181,8 @@ function render(opts = {}) {
     let dim = isDim(n);
     if (n.type === 'decision' && dim) dim = n.options.every((o) => isDim(m.nodes.get(o)));
     const cls = [n.type === 'decision' ? 'block' : 'node ' + n.type, s,
-      m.head === id && 'head', st.sel === id && 'sel', dim && 'dim', q && hitSet.has(id) && 'hit',
-      mapSelection.has(id) && 'picked', el._entering && 'enter', fresh && 'nomove'].filter(Boolean).join(' ');
+      headings.has(id) && 'head', st.sel === id && 'sel', dim && 'dim', q && hitSet.has(id) && 'hit',
+      mapSelection.has(id) && 'picked', linkSource === id && 'linkSource', el._entering && 'enter', fresh && 'nomove'].filter(Boolean).join(' ');
     if (el.className !== cls) el.className = cls;
     el.style.setProperty('--sc', STATUS_COLOR[s] || 'var(--ink-3)');
     el.style.transform = `translate3d(${p.x}px,${p.y}px,0)`;
@@ -252,7 +190,7 @@ function render(opts = {}) {
     el.style.height = p.h + 'px';
     const inner = el.firstElementChild;
     if (n.type !== 'option') inner.title = st.live ? [t('ui.dragMap'), n.after && t('ui.detachHint')].filter(Boolean).join('\n') : '';
-    const html = n.type === 'decision' ? blockHTML(m, n) : cardHTML(m, n);
+    const html = n.type === 'decision' ? blockHTML(headings.has(id), n) : cardHTML(headings.has(id), n);
     if (inner._html !== html) { inner.innerHTML = html; inner._html = html; }
     if (fresh) {
       const delay = opts.stagger ? Math.min(idx * 34, 1100) : 0;
@@ -513,7 +451,9 @@ async function act(name, parent) {
   if (name === 'note') { if (!text) return $('#noteIn').focus(); body = { op: 'note', target: n.id, text }; }
   else if (name === 'choose') body = { op: 'choose', target: n.id, why: text };
   else body = { op: 'status', target: n.id, status: name, why: text };
-  const r = await api.append(body);
+  const root = st.root;
+  const r = await api.append({ ...body, root });
+  if (root !== st.root) return;
   if (r.error) return toast(esc(r.error), 'var(--failed)');
   if ($('#noteIn')) $('#noteIn').value = '';
 }
@@ -521,6 +461,7 @@ async function act(name, parent) {
 /* ───────────────────────── camera ───────────────────────── */
 const cam = { x: 0, y: 0, k: 1, tx: 0, ty: 0, tk: 1, raf: 0 };
 function applyCam() {
+  renderDays();
   world.style.transform = `translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.k})`;
   const g = 26 * cam.k;
   grid.style.backgroundSize = `${g}px ${g}px`;
@@ -559,7 +500,30 @@ function focusNode(id, k) {
   if (!p) return;
   const v = view();
   k = k || Math.max(cam.tk, 0.85);
-  camTo(v.w / 2 - (p.x + p.w / 2) * k, v.h / 2.3 - (p.y + p.h / 2) * k, k);
+  camTo(v.w / 2 - (p.x + p.w / 2) * k, v.h / 2 - (p.y + p.h / 2) * k, k);
+}
+let headingCycle = null;
+function returnToCurrent() {
+  if (!st.root) return;
+  const previous = st.live && headingCycle;
+  clearInterval(st.playing);
+  st.playing = null;
+  setLinkMode(false);
+  st.query = $('#search').value = '';
+  st.agent = null;
+  st.lastInteract = Date.now();
+  setCursor(st.events.length, { live: true });
+  const tips = M.headings(st.model);
+  const ids = [...tips].reverse();
+  if (tips.has(st.model.head)) ids.unshift(...ids.splice(ids.indexOf(st.model.head), 1));
+  const key = JSON.stringify([st.root, st.events.length, ids]);
+  const index = previous?.key === key && ids.length ? (previous.index + 1) % ids.length : 0;
+  headingCycle = { key, index };
+  const id = ids[index] || st.model.head;
+  if (!id) return;
+  const p = st.layout.pos.get(id), v = view();
+  focusNode(id, Math.min(1.05, Math.max(.18, (v.w - 48) / p.w), Math.max(.18, (v.h - 80) / p.h)));
+  ripple(id, 'var(--teal)');
 }
 function ensureVisible(id) {
   const p = st.layout && st.layout.pos.get(id);
@@ -601,25 +565,35 @@ function clearCanvas() {
   blocksEl.innerHTML = ''; cardsEl.innerHTML = ''; edgeLayer.innerHTML = '';
 }
 
-function load(root, text) {
+function load(root, text, viewState) {
+  headingCycle = null;
   st.root = root;
   loadMapEdits(root);
   st.events = M.parseLog(text).events;
-  st.cursor = st.events.length;
-  st.live = true; st.sel = null; st.agent = null;
+  st.live = viewState?.live ?? true;
+  st.cursor = st.live ? st.events.length : Math.min(st.events.length, viewState.cursor);
+  st.sel = viewState?.sel || null; st.agent = viewState?.agent || null;
+  st.query = $('#search').value = viewState?.query || '';
+  st.hitIdx = -1;
+  if (viewState) mapUndo = viewState.undo;
   appEl.classList.remove('no-project', 'drawer-open');
+  appEl.classList.toggle('drawer-open', !!st.sel);
+  $('#drawer').setAttribute('aria-hidden', String(!st.sel));
   const m0 = M.reduce(st.events);
   $('#projName').textContent = m0.meta.name || root.split(/[\\/]/).pop();
   $('#projPath').textContent = root;
   $('#projPath').title = root;
   clearCanvas();
   st.layout = layout(m0);
-  fit(true);
-  render({ stagger: true });
+  if (viewState) camTo(viewState.x, viewState.y, viewState.k, true);
+  else fit(true);
+  render({ stagger: !viewState });
+  if ($('#noteIn') && viewState?.note) $('#noteIn').value = viewState.note;
 }
 
 function onLog(text) {
   if (!st.root) return;
+  const root = st.root;
   const prev = st.events.length;
   const next = M.parseLog(text).events;
   if (next.length < prev) { st.events = next; st.cursor = next.length; st.live = true; render(); return; }
@@ -630,33 +604,38 @@ function onLog(text) {
     st.cursor = next.length;
     render();
     fresh.slice(-3).forEach((ev, i) => setTimeout(() => {
+      if (st.root !== root) return;
       toast(`${chip(ev.agent)}<span>${esc(describe(ev))}</span>`, agentColor(ev.agent));
       const id = evTarget(ev);
       if (id) ripple(id, agentColor(ev.agent));
     }, i * 220));
     const last = evTarget(fresh[fresh.length - 1]);
-    if (last && Date.now() - st.lastInteract > 4000) setTimeout(() => ensureVisible(last), 300);
+    if (last && Date.now() - st.lastInteract > 4000) setTimeout(() => st.root === root && ensureVisible(last), 300);
   } else {
     renderTimeline();
     toast(`<span>${t('toast.newEvents', { n: fresh.length })}</span>`, 'var(--teal)');
   }
 }
 
-async function openDir(dir) {
+function openDir(dir) { return navigate(() => openProject(dir)); }
+async function openProject(dir) {
   const r = await api.openProject(dir);
   if (r.error) {
+    if (r.error === 'unavailable' || tabs.has(dir)) return toast(esc(t('ui.unavailable')), 'var(--failed)');
     st.pendingDir = dir;
     appEl.classList.add('no-project');
+    drawTabs();
     $('#initBox').hidden = false;
     $('#initMsg').innerHTML = t('ui.initMissing', { dir: esc(dir) });
     return;
   }
   $('#initBox').hidden = true;
-  load(r.root, r.text);
-  showRefresh({ root: r.root, minutes: r.minutes });
+  activateTab(r);
 }
 
 function showRefresh({ root, minutes, busy, manual, results }) {
+  const tab = tabs.get(root);
+  if (tab) tab.busy = busy;
   if (root !== st.root) return;
   const btn = $('#btnRefresh');
   btn.disabled = !api.refreshHistory;
@@ -681,6 +660,7 @@ function renderRecent(list) {
 
 /* ───────────────────────── interaction ───────────────────────── */
 function bind() {
+  bindWorkspace();
   const refresh = settings => {
     if (st.root && api.refreshHistory) api.refreshHistory(st.root, settings, I.getLang())
       .catch(() => toast(esc(t('refresh.failed')), 'var(--failed)'));
@@ -757,6 +737,11 @@ function bind() {
   });
 
   $('#btnOpen').onclick = pick; $('#btnOpen2').onclick = pick;
+  $('#btnTheme').onclick = () => {
+    const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    applyTheme(theme);
+    api.setPref('theme', theme);
+  };
   $('#btnLang').onclick = () => setLang(I.getLang() === 'zh' ? 'en' : 'zh');
   $('#btnInit').onclick = async () => {
     const root = await api.initProject(st.pendingDir, I.getLang());
@@ -771,7 +756,7 @@ function bind() {
   $('#zIn').onclick = () => { const v = view(); zoomAt(1.25, v.w / 2, v.h / 2); };
   $('#zOut').onclick = () => { const v = view(); zoomAt(0.8, v.w / 2, v.h / 2); };
   $('#zFit').onclick = () => fit();
-  $('#zHead').onclick = () => st.model && st.model.head && focusNode(st.model.head);
+  $('#zHead').onclick = returnToCurrent;
   $('#tlPlay').onclick = play;
   $('#tlLive').onclick = () => setCursor(st.events.length, { live: true });
 
@@ -803,7 +788,7 @@ function bind() {
     if (k === 'Escape') { if (st.sel) closeDrawer(); else if (st.query || st.agent) clearFilter(); }
     else if (k === 'a' || k === 'A') $('#tidyMap').click();
     else if (k === 'f' || k === 'F') fit();
-    else if (k === 'h' || k === 'H') st.model.head && focusNode(st.model.head);
+    else if (k === 'h' || k === 'H') returnToCurrent();
     else if (k === 'b' || k === 'B') toggleSidebar();
     else if (k === 'l' || k === 'L') setCursor(st.events.length, { live: true });
     else if (k === ' ') { if (e.target.closest('button')) return; e.preventDefault(); play(); }
@@ -815,7 +800,7 @@ function bind() {
 
   let rz = null;
   window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => st.root && fit(), 120); });
-  api.onLog(onLog);
+  api.onLog(tabLog);
   api.onOpenDir(openDir);
 }
 
@@ -824,6 +809,7 @@ function bind() {
   if (!api) return;
   const ini = await api.initial();
   I.setLang(ini.lang || (ini.prefs && ini.prefs.lang) || I.detect());
+  applyTheme(ini.prefs?.theme === 'light' ? 'light' : 'dark');
   if (ini.prefs && ini.prefs.sidebar === false) appEl.classList.add('sb-hidden');
   applyStatic();
   bind();

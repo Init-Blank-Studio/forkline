@@ -19,7 +19,8 @@ function confirmLaunch(id) {
   const file = path.join(require('os').tmpdir(), 'forkline-ui-' + id + '.ready');
   try { fs.writeFileSync(file, '', { flag: 'wx', mode: 0o600 }); } catch (e) { console.error(e.message); }
 }
-let watched = null; // { root, watcher, poll, size, mtime }
+const projects = new Map();
+let watched = null; // active tab only
 
 // ───────── persistence ─────────
 function readJSON(name, fallback) { try { return JSON.parse(fs.readFileSync(userFile(name), 'utf8')); } catch (_) { return fallback; } }
@@ -47,12 +48,13 @@ function windowBounds() {
 
 // ───────── window ─────────
 function createWindow() {
-  nativeTheme.themeSource = 'dark';
+  const light = readJSON('prefs.json', {}).theme === 'light';
+  nativeTheme.themeSource = light ? 'light' : 'dark';
   const b = windowBounds();
   win = new BrowserWindow({
     ...b, minWidth: 980, minHeight: 640,
     ...(OFFSCREEN ? { x: -4000, y: 0, width: 1480, height: 920 } : {}),
-    backgroundColor: '#07080c',
+    backgroundColor: light ? '#f3f5fa' : '#07080c',
     title: 'Forkline',
     titleBarStyle: 'hidden',
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 14 } } : { titleBarOverlay: { color: '#00000000', symbolColor: '#8b90a0', height: 44 } }),
@@ -112,31 +114,38 @@ function createWindow() {
 }
 
 // ───────── file watching ─────────
-function stopWatch() {
-  if (!watched) return;
-  watched.refresh?.close();
-  try { watched.watcher && watched.watcher.close(); } catch (_) {}
-  clearInterval(watched.poll);
-  watched = null;
+function stopWatch(root) {
+  const w = projects.get(root);
+  if (!w) return;
+  projects.delete(root);
+  w.refresh.close();
+  w.watcher?.close();
+  clearTimeout(w.debounce);
+  clearInterval(w.poll);
+  if (watched === w) {
+    watched = null;
+    if (win && !win.isDestroyed()) win.setTitle('Forkline');
+  }
 }
 
 function startWatch(root) {
-  stopWatch();
+  if (projects.has(root)) return projects.get(root);
   const file = Store.logPath(root);
-  const w = watched = { root, size: -1, mtime: 0 };
+  const w = { root, size: -1, mtime: 0, refresh: require('./history-refresh').attach(win, root, readJSON, writeJSON) };
+  projects.set(root, w);
   const check = () => {
-    if (watched !== w) return;
+    if (projects.get(root) !== w) return;
     try {
       const st = fs.statSync(file);
       if (st.size === w.size && st.mtimeMs === w.mtime) return;
+      if (win && !win.isDestroyed()) win.webContents.send('log-changed', root, watched === w ? fs.readFileSync(file, 'utf8') : null);
       w.size = st.size; w.mtime = st.mtimeMs;
-      win && !win.isDestroyed() && win.webContents.send('log-changed', fs.readFileSync(file, 'utf8'));
     } catch (_) {}
   };
   try { const st = fs.statSync(file); w.size = st.size; w.mtime = st.mtimeMs; } catch (_) {}
-  let t = null;
-  try { w.watcher = fs.watch(path.dirname(file), () => { clearTimeout(t); t = setTimeout(check, 60); }); } catch (_) {}
+  try { w.watcher = fs.watch(path.dirname(file), () => { clearTimeout(w.debounce); w.debounce = setTimeout(check, 60); }); } catch (_) {}
   w.poll = setInterval(check, 1200); // fallback for network drives and editors that swap files
+  return w;
 }
 
 // ───────── IPC ─────────
@@ -159,14 +168,22 @@ function validateBody(root, body) {
 
 ipcMain.handle('open-project', (_e, dir) => {
   if (!isStr(dir, 4096)) return { error: 'bad-path' };
-  const root = Store.findRoot(dir);
+  let root = Store.findRoot(dir);
   if (!root) return { error: 'no-forkline', dir };
+  let text;
+  try {
+    root = fs.realpathSync.native(root);
+    text = fs.readFileSync(Store.logPath(root), 'utf8');
+  } catch (_) { return { error: 'unavailable' }; }
   pushRecent(root);
-  const text = fs.readFileSync(Store.logPath(root), 'utf8');
-  startWatch(root);
-  watched.refresh = require('./history-refresh').attach(win, root, readJSON, writeJSON);
+  watched = startWatch(root);
   win.setTitle(`Forkline — ${path.basename(root)}`);
   return { root, text, minutes: watched.refresh.minutes };
+});
+
+ipcMain.handle('close-project', (_e, root) => {
+  stopWatch(root);
+  return readJSON('recent.json', []);
 });
 
 ipcMain.handle('refresh-history', (_e, root, settings, lang) => {
@@ -193,15 +210,30 @@ ipcMain.handle('initial', () => ({
 }));
 
 ipcMain.handle('set-pref', (_e, key, value) => {
-  if (!['lang', 'sidebar'].includes(key)) return false;
+  if (!['lang', 'sidebar', 'theme'].includes(key)) return false;
+  if (key === 'theme') {
+    if (value !== 'light' && value !== 'dark') return false;
+    nativeTheme.themeSource = value;
+    win?.setBackgroundColor(value === 'light' ? '#f3f5fa' : '#07080c');
+  }
   const p = readJSON('prefs.json', {}); p[key] = value; writeJSON('prefs.json', p);
   return true;
 });
 
 ipcMain.handle('append', (_e, body) => {
   if (!watched) return { error: 'no project' };
+  if (body?.root !== watched.root) return { error: 'Project changed' };
+  if (body.op === 'step') {
+    if (!isStr(body.title, 160) || !body.title.trim() || !isStr(body.detail)) return { error: 'Invalid block' };
+    try {
+      const ev = Store.append(watched.root, 'human', state => ({
+        op: 'step', id: Model.nextId(state, 'S'), after: null, status: 'active',
+        title: body.title.trim(), detail: body.detail.trim()
+      }));
+      return { ev, text: fs.readFileSync(Store.logPath(watched.root), 'utf8') };
+    } catch (e) { return { error: e.message }; }
+  }
   if (body?.op === 'relink') {
-    if (body.root !== watched.root) return { error: 'Project changed' };
     try {
       const ev = Store.append(watched.root, 'human', (state) => {
         if (!Model.canRelink(state, body.links)) throw new Error('Links changed or would form a cycle');
@@ -238,5 +270,5 @@ else {
     if (dir && fs.existsSync(dir)) win.webContents.send('open-dir', path.resolve(dir));
   });
   app.whenReady().then(createWindow);
-  app.on('window-all-closed', () => { stopWatch(); app.quit(); });
+  app.on('window-all-closed', () => { for (const root of projects.keys()) stopWatch(root); app.quit(); });
 }

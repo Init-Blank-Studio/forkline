@@ -12,7 +12,8 @@ Store.init(root,'Join test','test');
 if (!Store.load(root).state.nodes.size) {
   for (const i of [14,16,17,18,19,15,20,21,22,23]) {
     const after=i===14?null:i===15?'S19':i>19?'S15':'S14';
-    Store.append(root,'test',()=>({op:'step',id:'S'+i,title:'Step '+i,after}));
+    const at = new Date(2026, 11, i===14 ? 10 : 11, 12).toISOString();
+    Store.append(root,'test',()=>({op:'step',id:'S'+i,title:'Step '+i,after,at}));
   }
 }
 process.env.FORKLINE_SHOT_DELAY='60000';
@@ -93,6 +94,23 @@ app.whenReady().then(async()=>{
     await wait(500);
     assert.equal(await js("st.layout.edges.filter(e=>e.to==='S15').length"),4);
     console.log('PASS Shift drag x3, reopen 4 in and 4 out, individual disconnect and undo');
+    await js('closeDrawer();fit(true)');
+    await wait(1200);
+    assert.equal(await js("getComputedStyle(document.querySelector('#dayLines div'),'::after').width"),'64px');
+    const boundary = await js("cam.y + stage.getBoundingClientRect().top + st.layout.days[1].y * cam.k");
+    const one = await point('S19');
+    await drag(one,{x:one.x,y:boundary-55});
+    assert.ok(await js("st.layout.pos.get('S19').y+112 < st.layout.days[1].y"));
+    const pair = await bounds();
+    await drag({x:pair[0].left-6,y:pair[0].top-5},{x:pair[1].right+5,y:pair[1].bottom+5});
+    assert.equal(await js('mapSelection.size'),2);
+    const two = await point('S16');
+    await drag(two,{x:two.x,y:boundary-55});
+    await js('openDir(st.root)');
+    await wait(1150);
+    assert.ok(await js("['S16','S17','S19'].every(id=>st.layout.pos.get(id).y+112 < st.layout.days[1].y)"));
+    assert.ok(await js("st.layout.edges.every(e=>edgePath(e).match(/[a-z]/gi).join('')==='MC')"));
+    console.log('PASS single and group cross-day drag, reopen, short dates and curved paths');
     app.exit(0);
   }catch(e){console.error(e);app.exit(1);}
 });

@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('forkline', {
   initial: () => ipcRenderer.invoke('initial'),
   openProject: (dir) => ipcRenderer.invoke('open-project', dir),
+  closeProject: root => ipcRenderer.invoke('close-project', root),
   refreshHistory: (root, settings, lang) => ipcRenderer.invoke('refresh-history', root, settings, lang),
   onRefresh: fn => ipcRenderer.on('refresh-state', (_e, state) => fn(state)),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
@@ -14,6 +15,6 @@ contextBridge.exposeInMainWorld('forkline', {
   copy: (text) => ipcRenderer.invoke('copy', text),
   reveal: () => ipcRenderer.invoke('reveal'),
   exportPng: () => ipcRenderer.invoke('export-png'),
-  onLog: (fn) => ipcRenderer.on('log-changed', (_e, text) => fn(text)),
+  onLog: (fn) => ipcRenderer.on('log-changed', (_e, root, text) => fn(root, text)),
   onOpenDir: (fn) => ipcRenderer.on('open-dir', (_e, dir) => fn(dir))
 });

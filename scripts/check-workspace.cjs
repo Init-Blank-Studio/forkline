@@ -1,0 +1,125 @@
+'use strict';
+const { app, BrowserWindow } = require('electron');
+const Store = require('../lib/store');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const home = fs.realpathSync.native(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'forkline-tabs-')));
+const [a,b] = ['Studio', 'Audio'].map(name => Store.init(path.join(home,name),name,'test').root);
+const step = (root,id,title) => Store.append(root,'test',()=>({op:'step',id,title,after:null}));
+step(a,'S1','整理用户反馈');
+step(a,'S2','检查回归测试');
+step(b,'S1','独立的音频项目');
+app.setPath('userData', home);
+process.env.FORKLINE_HOME = home;
+process.env.FORKLINE_SHOT_DELAY = '90000';
+process.env.FORKLINE_LANG = 'zh';
+process.argv.splice(2,Infinity,a,'--screenshot='+path.join(home,'timeout.png'));
+// Track refresh lifetime without invoking any CLI or touching actual chat history.
+const scheduler = require('../app/history-refresh');
+const running = new Set();
+scheduler.attach = (_win, root) => {
+  assert.ok(!running.has(root));
+  running.add(root);
+  return { minutes: 5, close: () => running.delete(root) };
+};
+require('../app/main');
+const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
+app.whenReady().then(async()=>{
+  const wc = BrowserWindow.getAllWindows()[0].webContents;
+  const js = code=>wc.executeJavaScript(code);
+  const shot = async name=>fs.writeFileSync(path.join(home,name+'.png'),(await wc.capturePage()).resize({width:1060}).toPNG());
+  console.log(home);
+  try {
+    await wait(1400);
+    wc.debugger.attach();
+    const click = async selector=>{
+      const p=await js('(()=>{const r=document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
+      for(const type of ['mousePressed','mouseReleased']) await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,...p,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+      await wait(120);
+    };
+    assert.equal(await js("document.documentElement.dataset.theme"),'dark');
+    await click('#btnTheme');
+    assert.equal(await js("document.documentElement.dataset.theme"),'light');
+    assert.equal(await js("getComputedStyle(document.body).backgroundColor"),'rgb(243, 245, 250)');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(home,'prefs.json'))).theme,'light');
+    assert.equal(await js("api.setPref('theme','invalid')"),false);
+    await js('openDir('+JSON.stringify(b)+')');
+    assert.equal(running.size,2);
+    await wait(1000);
+    step(a,'S3','更新文档');
+    await wait(1500);
+    assert.equal(await js("document.querySelectorAll('.projectTab.changed').length"),1);
+    assert.equal(await js('st.model.nodes.size'),1);
+    assert.ok((await js("api.append({op:'step',title:'bad',detail:'',root:"+JSON.stringify(a)+"})")).error);
+    await click('.tabName');
+    await wait(1100);
+    assert.equal(await js('st.model.nodes.size'),3);
+    await click('#newBlock');
+    await wc.insertText('发布前验收');
+    await wait(100);
+    await shot('create');
+    await click('#blockForm [type=submit]');
+    await wait(1200);
+    assert.equal(Store.load(a).state.nodes.get('S4')?.title,'发布前验收');
+    assert.ok(await js("alignedMove({id:'S1',x:0,y:0},{clientX:21,clientY:5}).dy===0"));
+    const card = id=>'[data-id="'+id+'"]';
+    // Creation can pan the first cards out of view. Fit before clicking their centers.
+    await js('fit();void 0');
+    await wait(1000);
+    for (const id of ['S1','S2','S3']) {
+      await click('#connectBlocks');
+      await click(card(id));
+      assert.equal(await js('linkSource'),id);
+      await click(card('S4'));
+      await wait(1150);
+    }
+    assert.deepEqual(Store.load(a).state.nodes.get('S4').parents,['S1','S2','S3']);
+    step(b,'S2','后台进度');
+    await wait(1400);
+    await shot('tabs');
+    assert.equal(await js("document.documentElement.dataset.theme"),'light');
+    const position = await js("[cam.tx,cam.ty,cam.tk,st.root,st.cursor]");
+    await click('#btnTheme');
+    assert.deepEqual(await js("[cam.tx,cam.ty,cam.tk,st.root,st.cursor]"),position);
+    assert.equal(await js("getComputedStyle(document.body).backgroundColor"),'rgb(7, 8, 12)');
+    console.log('PASS day/night toggle, persisted preference and preserved camera');
+    const count=Store.readEvents(a).events.length;
+    for (const [from,to] of [['S4','S1'],['S2','S4'],['S3','S3']]) {
+      await click('#connectBlocks');
+      await click(card(from));
+      await click(card(to));
+      assert.equal(Store.readEvents(a).events.length,count);
+      await click('#connectBlocks');
+    }
+    await js("camTo(80,40,0.64,true)");
+    await click('.projectTab:last-child .tabName');
+    assert.equal(await js('mapUndo.length'),0);
+    assert.equal(await js("st.model.nodes.get('S1').title"),'独立的音频项目');
+    await click('.tabName');
+    assert.equal(await js('cam.tk'),0.64);
+    await click('#undoMap');
+    assert.deepEqual(Store.load(a).state.nodes.get('S4').parents,['S1','S2']);
+    await js("setCursor(2,{live:false});camTo(-600,-600,.4,true)");
+    await click('#zHead');
+    await wait(1200);
+    assert.ok(await js("st.live && st.cursor===st.events.length && st.model.head==='S4'"));
+    assert.ok(await js("Math.abs(cam.x+(st.layout.pos.get('S4').x+128)*cam.k-view().w/2)<1"));
+    assert.ok(await js("Math.abs(cam.y+(st.layout.pos.get('S4').y+56)*cam.k-view().h/2)<1"));
+    assert.deepEqual(await js("Array.from(document.querySelectorAll('.headtag'),el=>el.textContent)"),['HEADING','HEADING']);
+    assert.equal(await js("document.querySelectorAll('.edge.on').length"),2);
+    await click('#zHead');
+    await wait(1200);
+    assert.ok(await js("Math.abs(cam.x+(st.layout.pos.get('S3').x+128)*cam.k-view().w/2)<1"));
+    console.log('PASS multiple headings, retained glow and cycling from playback');
+    assert.equal(Store.load(b).state.nodes.size,2);
+    await click('.tabClose');
+    assert.equal(await js('st.root'),b);
+    assert.deepEqual([...running],[b]);
+    await click('.tabClose');
+    assert.equal(await js('st.root'),null);
+    assert.equal(running.size,0);
+    console.log('PASS isolated background updates, block creation, two-click merge, cycle protection, per-tab view and undo, close');
+    app.exit(0);
+  }catch(e){console.error(e);await shot('failed');app.exit(1);}
+});

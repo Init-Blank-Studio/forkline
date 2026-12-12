@@ -2,6 +2,13 @@
 
 A live decision map for multi-agent development — every fork, every option, what was chosen, parked or failed — shared by Claude Code, Codex, Antigravity, Cursor and any MCP agent.
 
+### Forkline 0.1.7
+
+- Switch between day and night with the sun or moon in the toolbar. Forkline remembers your choice.
+- Open projects in tabs. Each open project keeps its own history refresh schedule.
+- Create blocks and connect them by clicking the source and destination. Date markers help you navigate without restricting movement.
+- Parallel branches have independent HEADING markers and glowing paths. Press H to cycle through them or A to tidy the map.
+
 ### Install
 
 **0.1.6** Press F5 to refresh project history once or every 3 or 5 minutes. Right-click refresh to change or disable. Each source uses its own signed-in CLI and account quota. Generated nodes are saved in the project log.
@@ -38,6 +45,8 @@ cd your-project && forkline init && forkline ui
 The installers are **not code-signed** yet. Windows: SmartScreen → *More info* → *Run anyway*. macOS: right-click the app → *Open* → *Open* (first launch only). Linux: `chmod +x` the AppImage.
 
 ### 中文
+
+**0.1.7** 点击工具栏的太阳或月亮切换日夜模式，重启后保留选择。多个项目可分标签同时监视，各自按设置刷新。新建块后点击「连线」，依次选择起点和终点。卡片可以跨日拖动，断线后各条分支独立显示 HEADING 和流光。按 H 轮流定位，按 A 整理全图。
 
 **0.1.6** 点刷新或按 F5，可选仅本次、每 3 分钟或每 5 分钟，右键修改或关闭。Claude Code、Codex、Antigravity 各自归纳本项目的历史摘录，使用各自登录账号的额度，生成的节点写入项目记录。
 

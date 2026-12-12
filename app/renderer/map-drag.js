@@ -27,6 +27,21 @@ function movedOffsets(ids, dx, dy) {
   return next;
 }
 
+// Snap the grabbed block to a nearby column center or row, preserving group spacing.
+function alignedMove(drag, e) {
+  const dx = (e.clientX - drag.x) / cam.k, dy = (e.clientY - drag.y) / cam.k;
+  const p = st.layout.pos.get(drag.id);
+  let sx = 0, sy = 0;
+  const tolerance = 7 / cam.k;
+  for (const [id, q] of st.layout.pos) {
+    if (id === drag.id || drag.group?.has(id) || st.model.nodes.get(id).type === 'option') continue;
+    const x = q.x + q.w / 2 - (p.x + p.w / 2 + dx), y = q.y - (p.y + dy);
+    if (Math.abs(x) < tolerance && (!sx || Math.abs(x) < Math.abs(sx))) sx = x;
+    if (Math.abs(y) < tolerance && (!sy || Math.abs(y) < Math.abs(sy))) sy = y;
+  }
+  return { dx: dx + sx, dy: dy + sy };
+}
+
 async function applyMapEdit(edit, undo = false) {
   if (mapBusy || !st.live || edit.root !== st.root) return;
   mapBusy = true;
@@ -136,14 +151,17 @@ function bindMapDrag() {
     drag = null;
   }
   function moveSelection(e) {
-    const dx = (e.clientX - drag.x) / cam.k, dy = (e.clientY - drag.y) / cam.k;
+    const { dx, dy } = alignedMove(drag, e);
     const moves = id => drag.group.has(st.model.nodes.get(id)?.decision || id);
+    const previewPos = id => {
+      const p = st.layout.pos.get(id);
+      return moves(id) ? { ...p, x: p.x + dx, y: p.y + dy } : p;
+    };
     for (const [id, el] of els) if (moves(id)) el.style.translate = dx + 'px ' + dy + 'px';
     for (const edge of st.layout.edges) {
       const start = moves(edge.from), end = moves(edge.to);
       if (!start && !end) continue;
-      const d = edgePath({ x1: edge.x1 + (start ? dx : 0), y1: edge.y1 + (start ? dy : 0),
-        x2: edge.x2 + (end ? dx : 0), y2: edge.y2 + (end ? dy : 0) });
+      const d = edgePath(linkGeometry(previewPos(edge.from), previewPos(edge.to)));
       for (const path of edges.get(edge.key).children) setD(path, d);
     }
   }
@@ -165,8 +183,9 @@ function bindMapDrag() {
     const { id } = drag;
     drag.drop = mapDrop(id, e.clientX, e.clientY, drag.merge || e.shiftKey);
     const { links, label, invalid } = drag.drop;
-    drag.ghost.style.left = (e.clientX - drag.grabX) + 'px';
-    drag.ghost.style.top = (e.clientY - drag.grabY) + 'px';
+    const { dx, dy } = alignedMove(drag, e);
+    drag.ghost.style.left = (links ? e.clientX : drag.x + dx * cam.k) - drag.grabX + 'px';
+    drag.ghost.style.top = (links ? e.clientY : drag.y + dy * cam.k) - drag.grabY + 'px';
     drag.hint.style.left = Math.max(4, Math.min(innerWidth - 260, e.clientX + 16)) + 'px';
     drag.hint.style.top = Math.min(innerHeight - 36, e.clientY + 18) + 'px';
     drag.hint.textContent = invalid ? t('ui.invalidMap') : label;
@@ -179,7 +198,7 @@ function bindMapDrag() {
       const a = drag.drop.merge ? p : pos(Array.isArray(l.after) ? id : l.after);
       const b = pos(l.target);
       const line = document.createElementNS(SVGNS, 'path');
-      line.setAttribute('d', edgePath({ x1: a.x + a.w / 2, y1: a.y + a.h, x2: b.x + b.w / 2, y2: b.y }));
+      line.setAttribute('d', edgePath(linkGeometry(a, b)));
       preview.appendChild(line);
     }
   }
@@ -251,24 +270,25 @@ function bindMapDrag() {
   stage.addEventListener('pointerup', e => {
     if (!drag || drag.pointer !== e.pointerId) return;
     if (drag.box || drag.group) {
-      const { group, root, moved, x, y, id } = drag;
+      const { group, root, moved, id } = drag;
+      const delta = group && alignedMove(drag, e);
       if (st.root !== root || !st.live) return clear();
       if (drag.box && moved) marquee(e);
       clear();
       if (!moved && group) { pickBlocks([]); return select(id); }
       if (!group) { if (st.sel) closeDrawer(); return; }
-      const offset = movedOffsets(group, (e.clientX - x) / cam.k, (e.clientY - y) / cam.k);
+      const offset = movedOffsets(group, delta.dx, delta.dy);
       return applyMapEdit({ root, batch: true, before: mapOffsets, offset });
     }
     if (!st.live || st.root !== drag.root || !st.model.nodes.has(drag.id)) return clear();
     if (!drag.ghost) { const id = drag.id; clear(); return select(id); }
     update(e);
-    const { root, id, x, y, drop } = drag;
+    const { root, id, drop } = drag;
+    const { dx, dy } = alignedMove(drag, e);
     clear();
     if (drop.invalid) return;
     const before = mapOffsets[id] || null;
-    const offset = drop.links ? (drop.merge ? before : null) : { x: (before?.x || 0) + (e.clientX - x) / cam.k,
-      y: (before?.y || 0) + (e.clientY - y) / cam.k };
+    const offset = drop.links ? (drop.merge ? before : null) : movedOffsets([id], dx, dy)[id];
     applyMapEdit({ root, id, links: drop.links, before, offset });
   });
   stage.addEventListener('lostpointercapture', clear);

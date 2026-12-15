@@ -27,8 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # v0.1.2 ships Windows and Linux while hosted macOS runners are at capacity.
-        os: ${{ fromJSON(github.ref_name == 'v0.1.2' && '["windows-latest","ubuntu-latest"]' || '["windows-latest","macos-latest","ubuntu-latest"]') }}
+        # Build both DMG architectures on Intel while ARM64 runners are at capacity.
+        os: [windows-latest, macos-15-intel, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

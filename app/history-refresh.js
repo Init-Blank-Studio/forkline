@@ -30,7 +30,8 @@ function attach(win, root, readJSON, writeJSON) {
       send({ busy: false, manual, results });
     } finally { job = null; schedule(); }
   }
-  async function request(settings, zh) {
+  async function request(settings, lang) {
+    const t = (key, vars) => require('../lib/i18n').translate(lang, key, vars);
     if (closed || choosing) return;
     if (minutes && !settings) return run(true);
     choosing = true;
@@ -38,12 +39,10 @@ function attach(win, root, readJSON, writeJSON) {
     try {
       const { response } = await dialog.showMessageBox(win, {
         type: 'question',
-        message: zh ? '刷新此项目的历史记录' : 'Refresh this project’s history',
-        detail: root + '\n\n' + (zh
-          ? '将未审阅的项目对话摘录和同来源的近期节点标题分别交给本机 Claude Code、Codex、Antigravity 归纳。会使用对应账号额度，生成的节点写入项目记录。仅打开此项目时自动刷新。'
-          : 'Send unreviewed excerpts and recent titles to their respective Claude Code, Codex or Antigravity CLI. Uses account quota and saves generated nodes in the project log. Runs only while this project is open.'),
-        buttons: zh ? ['每 5 分钟', '每 3 分钟', minutes ? '关闭自动刷新' : '仅刷新一次', '取消']
-          : ['Every 5 min', 'Every 3 min', minutes ? 'Turn off' : 'Refresh once', 'Cancel'],
+        message: t('refresh.title'),
+        detail: root + '\n\n' + t('refresh.consent'),
+        buttons: [t('refresh.interval', { n: 5 }), t('refresh.interval', { n: 3 }),
+          t(minutes ? 'refresh.stop' : 'refresh.once'), t('ui.cancelBlock')],
         cancelId: 3, defaultId: 0, noLink: true
       });
       if (closed || response === 3) return;

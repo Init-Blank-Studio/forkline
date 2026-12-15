@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const Store = require('../lib/store');
 const Model = require('../lib/model');
+const I18n = require('../lib/i18n');
 const { openDemo, exportMermaid } = require('./demo-project');
 const demoRoots = new Set();
 
@@ -89,7 +90,7 @@ function createWindow() {
     pendingLaunches.clear();
     if (app.isPackaged && process.env.FORKLINE_NO_UPDATE !== '1') {
       const lang = readJSON('prefs.json', {}).lang || app.getLocale();
-      require('./updates').check(win, lang.startsWith('zh'), version => {
+      require('./updates').check(win, () => readJSON('prefs.json', {}).lang || lang, version => {
         if (watched) writeJSON('update-resume.json', { version, root: watched.root });
       }).catch(e => console.warn('Update check failed:', e.message));
     }
@@ -184,7 +185,7 @@ ipcMain.handle('open-project', (_e, dir) => {
 });
 
 ipcMain.handle('open-demo', (e, lang) => {
-  if (e.sender !== win.webContents || !['en', 'zh'].includes(lang)) return null;
+  if (e.sender !== win.webContents || !I18n.supports(lang)) return null;
   const root = openDemo(app.getPath('userData'), lang);
   demoRoots.add(root);
   return root;
@@ -205,7 +206,7 @@ ipcMain.handle('close-project', (_e, root) => {
 
 ipcMain.handle('refresh-history', (_e, root, settings, lang) => {
   if (!watched || root !== watched.root) return;
-  return watched.refresh.request(settings === true, lang === 'zh');
+  if (I18n.supports(lang)) return watched.refresh.request(settings === true, lang);
 });
 
 ipcMain.handle('pick-folder', async () => {
@@ -216,7 +217,7 @@ ipcMain.handle('pick-folder', async () => {
 ipcMain.handle('init-project', (_e, dir, lang) => {
   if (!isStr(dir, 4096) || !fs.existsSync(dir)) return null;
   const r = Store.init(dir, null, 'human');
-  require('../lib/protocol').install(r.root, { lang: lang === 'zh' ? 'zh' : 'en' });
+  require('../lib/protocol').install(r.root, { lang: I18n.normalize(lang) });
   return r.root;
 });
 
@@ -228,6 +229,7 @@ ipcMain.handle('initial', () => ({
 
 ipcMain.handle('set-pref', (_e, key, value) => {
   if (!['lang', 'sidebar', 'theme'].includes(key)) return false;
+  if (key === 'lang' && !I18n.supports(value)) return false;
   if (key === 'theme') {
     if (value !== 'light' && value !== 'dark') return false;
     nativeTheme.themeSource = value;

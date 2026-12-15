@@ -61,15 +61,19 @@ function applyTheme(theme) {
   button.setAttribute('aria-label', button.title);
 }
 function applyStatic() {
-  document.documentElement.lang = I.getLang() === 'zh' ? 'zh-CN' : 'en';
+  document.documentElement.lang = I.getLang() === 'zh' ? 'zh-CN' : I.getLang();
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
   document.querySelectorAll('[data-i18n-html]').forEach((el) => (el.innerHTML = t(el.dataset.i18nHtml)));
   document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); el.setAttribute('aria-label', el.title); });
   document.querySelectorAll('[data-i18n-ph]').forEach((el) => (el.placeholder = t(el.dataset.i18nPh)));
-  $('#btnLang').textContent = I.getLang() === 'zh' ? 'EN' : '中';
+  $('#btnLang').textContent = I.getLang().toUpperCase();
+  $('#search').setAttribute('aria-label', t('keys.search'));
+  $('#languageMenu').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.lang === I.getLang())));
+  if (st.pendingDir && !$('#initBox').hidden) $('#initMsg').innerHTML = t('ui.initMissing', { dir: esc(st.pendingDir) });
   if (st.root && st.model) $('#projName').textContent = st.model.meta.name || st.root.split(/[\\/]/).pop();
 }
 function setLang(l) {
+  const draft = $('#noteIn')?.value;
   I.setLang(l);
   applyStatic();
   drawTabs();
@@ -77,6 +81,7 @@ function setLang(l) {
   for (const el of els.values()) el.firstElementChild._html = null; // force re-render of card text
   $('#alts')._k = null; $('#tlTicks')._n = null; $('#drawerBody')._k = null;
   if (st.root) render();
+  if (draft && $('#noteIn')) $('#noteIn').value = draft;
 }
 
 /* ───────────────────────── layout ───────────────────────── */
@@ -669,7 +674,7 @@ function bindWelcomeTools() {
     if (e.target === help && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) help.close();
   };
   window.addEventListener('keydown', e => {
-    if (help.open || menu.matches(':popover-open')) {
+    if (help.open || menu.matches(':popover-open') || $('#languageMenu').matches(':popover-open')) {
       e.stopImmediatePropagation();
       return;
     }
@@ -795,7 +800,18 @@ function bind() {
     applyTheme(theme);
     api.setPref('theme', theme);
   };
-  $('#btnLang').onclick = () => setLang(I.getLang() === 'zh' ? 'en' : 'zh');
+  const languages = $('#languageMenu');
+  for (const [lang, name] of Object.entries(I.names)) {
+    const b = document.createElement('button');
+    b.lang = lang;
+    b.textContent = name;
+    b.setAttribute('aria-pressed', String(lang === I.getLang()));
+    b.onclick = () => { languages.hidePopover(); setLang(lang); };
+    languages.appendChild(b);
+  }
+  languages.addEventListener('beforetoggle', () => {
+    languages.style.right = (innerWidth - $('#btnLang').getBoundingClientRect().right) + 'px';
+  });
   $('#btnInit').onclick = async () => {
     const root = await api.initProject(st.pendingDir, I.getLang());
     if (!root) return;

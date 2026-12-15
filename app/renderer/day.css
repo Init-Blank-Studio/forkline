@@ -34,7 +34,6 @@
   .noise { opacity: .02; }
   #grid { background-image: radial-gradient(circle, #40568926 1px, transparent 1.3px); }
   #topbar, #workspace, #sidebar { background: #fcfdffed; }
-  .brand svg, .glyph svg { filter: saturate(1.35) brightness(.77); }
   .search, kbd, .chip, .play, .abtn, .note, .why, .sib, .rec, .welcome code,
   #blank code, .refs code, .pbtn.ghost { background: var(--wash); }
   .stat, .search:focus-within { background: white; }

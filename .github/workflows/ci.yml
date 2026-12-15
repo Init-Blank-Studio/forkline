@@ -14,8 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Hosted macOS ARM64 capacity exhausted during the 0.1.8 rollout.
-        os: [ubuntu-latest, windows-latest, macos-15-intel]
+        os: [ubuntu-latest, windows-latest]
         node: [18, 20, 22]
     steps:
       - uses: actions/checkout@v4

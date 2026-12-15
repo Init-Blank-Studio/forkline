@@ -3,7 +3,7 @@ const { app, BrowserWindow, clipboard, dialog } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const out = path.resolve('launch/v018-verify');
+const out = path.resolve('launch/v100-verify');
 fs.mkdirSync(out, { recursive: true });
 const home = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'forkline-intro-'));
 app.setPath('userData', home);
@@ -37,11 +37,21 @@ app.whenReady().then(async () => {
     wc.debugger.attach();
     assert.equal(await js("api.openDemo('../other')"), null);
     await shot('welcome-night');
+    for (const lang of ['de','ja','es','fr','ko','ru','en']) {
+      await click('#btnLang');
+      if (lang === 'de') await shot('languages');
+      await click('#languageMenu [lang=' + lang + ']');
+      assert.equal(await js('I.getLang()'), lang);
+      assert.equal(JSON.parse(fs.readFileSync(path.join(home,'prefs.json'))).lang, lang);
+      assert.ok(await js("$('#btnDemo').textContent===t('ui.demo') && $('#btnDemo').scrollWidth <= $('#btnDemo').clientWidth"));
+      if (lang !== 'en') await shot('welcome-' + lang);
+    }
     await click('#btnHelp');
     await shot('keys-night');
     await key('Escape');
     assert.equal(await js("$('#shortcuts').open"), false);
     await click('#btnLang');
+    await click('#languageMenu [lang=zh]');
     await click('#btnTheme');
     await shot('welcome-day');
     await key('?');
@@ -54,6 +64,12 @@ app.whenReady().then(async () => {
     assert.ok(await js("st.root.endsWith('demo-zh') && st.model.nodes.size>10"));
     assert.equal(fs.existsSync(path.join(home,'recent.json')), false);
     await shot('demo');
+    for (const lang of ['de','ja','es','fr','ko','ru','zh']) {
+      await click('#btnLang');
+      await click('#languageMenu [lang=' + lang + ']');
+      assert.ok(await js("Array.from(document.querySelectorAll('.stat, .workspaceTools, .actions')).every(e=>e.scrollWidth<=e.clientWidth+1)"), lang);
+      if (lang === 'de') await shot('map-de');
+    }
     await click('[data-id="S3"]');
     assert.equal(await js('st.sel'), 'S3');
     await wait(750);
@@ -84,6 +100,7 @@ app.whenReady().then(async () => {
     await click('#copySetup');
     assert.match(copied,/请按 .*AGENT_SETUP.md/);
     await click('#btnLang');
+    await click('#languageMenu [lang=en]');
     await click('#copySetup');
     assert.match(copied,/Set up .*AGENT_SETUP.md/);
     await click('#search');

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0 — 2026-12-15
+
+- Choose English, Simplified Chinese, German, Japanese, Spanish, French, Korean or Russian. The desktop app remembers the selection and includes a demo in each language.
+- Localized shortcut help, agent handoffs, history consent, update notices and command output. Existing project content stays in its original language.
+- New transparent Forkline mark across the app, installers and documentation.
+- Official desktop releases now target Windows x64 and Linux x86_64.
+
 ## 0.1.8 — 2026-12-15
 
 - Open a resettable demo in English or Chinese from the welcome screen. Replay a failed approach, a revived alternative and a branch merge.

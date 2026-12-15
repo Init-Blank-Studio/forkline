@@ -1,0 +1,530 @@
+{
+  "de": {
+    "name": "Canvasly – gemeinsames Whiteboard",
+    "S1": [
+      "Monorepo anlegen",
+      "pnpm · apps/web, packages/core, packages/server"
+    ],
+    "D1": [
+      "Rendering-Engine",
+      "Auch mit 5.000 Objekten flüssig zoomen und verschieben."
+    ],
+    "D1o": [
+      [
+        "Eigener Canvas-2D-Kern",
+        "Volle Kontrolle, aber Treffererkennung und Textlayout selbst entwickeln."
+      ],
+      [
+        "tldraw SDK nutzen",
+        "Schnell und ausgereift, begrenzt anpassbar. Lizenz prüfen."
+      ],
+      [
+        "SVG + React",
+        "Einfach zu debuggen, aber teuer bei vielen DOM-Elementen."
+      ]
+    ],
+    "D1why": "Für die nötige Leistung brauchen wir volle Kontrolle.",
+    "S2": [
+      "Designsystem und Komponenten",
+      "Design-Tokens, dunkles Design, Werkzeuge und Seitenleiste"
+    ],
+    "S3": [
+      "Canvas-Renderer",
+      "Teilaktualisierung und Quadtree für stabile 60 fps bei 5.000 Objekten"
+    ],
+    "D2": [
+      "Echtzeitsynchronisierung",
+      "Gleichzeitige Änderungen und Offline-Arbeit automatisch zusammenführen."
+    ],
+    "D2o": [
+      [
+        "CRDT (Yjs)",
+        "Offline-fähig. Speicherbedarf und GC bei großen Dokumenten unklar."
+      ],
+      [
+        "Eigener OT-Dienst",
+        "Server steuert den Zustand. Speicher begrenzt, eigene Transformationen und Wiedergabe nötig."
+      ],
+      [
+        "Objektsperren und Polling",
+        "Einfach, aber umständlich und nur online."
+      ]
+    ],
+    "D2Cwhy": "Keine Offline-Unterstützung",
+    "D2Awhy": "Schneller Test mit bewährter Bibliothek",
+    "S4": [
+      "Yjs und y-websocket integrieren",
+      "Gemeinsame Cursor, Rückgängig-Funktion für Yjs-Transaktionen"
+    ],
+    "S5": [
+      "Lasttest mit großem Dokument",
+      "20 Nutzer, 50 MB, 3,2 GB RAM, GC-Pausen über 400 ms"
+    ],
+    "note": "Über 50 MB bleiben Löschmarker erhalten und GC stockt.",
+    "D2Afail": "Speicherbedarf bei großen Dokumenten zu hoch",
+    "D2Bwhy": "Zurück zu OT für kontrollierten Speicherbedarf",
+    "S6": [
+      "OT-Serverprototyp",
+      "Rust + tokio, 10.000 Operationen in unter 30 ms"
+    ],
+    "D3": [
+      "Dokumentenspeicherung",
+      "Versionsverlauf muss abspielbar sein."
+    ],
+    "D3o": [
+      [
+        "Postgres JSONB",
+        "Einfache Abfragen, hohe Schreiblast"
+      ],
+      [
+        "Snapshots und Änderungsprotokoll",
+        "Günstige Schreibvorgänge, Komprimierung nötig"
+      ]
+    ],
+    "D3why": "Passt zum OT-Protokoll",
+    "S7": [
+      "Snapshots komprimieren und Verlauf abspielen",
+      "Snapshot alle 500 Operationen mit zstd"
+    ]
+  },
+  "ja": {
+    "name": "Canvasly 共同ホワイトボード",
+    "S1": [
+      "モノレポを作成",
+      "pnpm · apps/web, packages/core, packages/server"
+    ],
+    "D1": [
+      "描画エンジン",
+      "5,000 個以上の図形でも移動や拡大縮小を滑らかに。"
+    ],
+    "D1o": [
+      [
+        "独自の Canvas 2D コア",
+        "自由度は高いが、当たり判定とテキスト配置を自作する必要がある。"
+      ],
+      [
+        "tldraw SDK を使う",
+        "開発は速いがカスタマイズに制約。ライセンス確認が必要。"
+      ],
+      [
+        "SVG + React",
+        "デバッグは容易だが、図形が多いと DOM が重い。"
+      ]
+    ],
+    "D1why": "性能が決め手なので完全に制御したい。",
+    "S2": [
+      "デザインシステムと部品",
+      "トークン、ダークテーマ、ツールバー、パネル"
+    ],
+    "S3": [
+      "Canvas 描画コア",
+      "差分描画と四分木で図形 5,000 個でも 60 fps"
+    ],
+    "D2": [
+      "リアルタイム同期",
+      "同時編集とオフラインの変更を自動統合する。"
+    ],
+    "D2o": [
+      [
+        "CRDT (Yjs)",
+        "オフライン対応。大規模データでのメモリと GC は未検証。"
+      ],
+      [
+        "自社製 OT サービス",
+        "サーバー主導でメモリを制限。変換と再生は自作。"
+      ],
+      [
+        "オブジェクトロックとポーリング",
+        "実装は簡単だが操作性が悪くオンライン専用。"
+      ]
+    ],
+    "D2Cwhy": "オフライン非対応",
+    "D2Awhy": "実績のあるライブラリで早期検証",
+    "S4": [
+      "Yjs と y-websocket を統合",
+      "共同カーソルと Yjs トランザクション単位の取り消し"
+    ],
+    "S5": [
+      "大規模文書の負荷テスト",
+      "20 人、50 MB、RAM 3.2 GB、GC 停止 400 ms 超"
+    ],
+    "note": "50 MB を超えると削除マーカーが残り、GC が遅れる。",
+    "D2Afail": "大規模文書のメモリ消費が過大",
+    "D2Bwhy": "メモリを制御できる OT 案に戻る",
+    "S6": [
+      "OT サーバーの試作",
+      "Rust + tokio、1 万操作を 30 ms 未満で再生"
+    ],
+    "D3": [
+      "文書の永続化",
+      "バージョン履歴を再生できること。"
+    ],
+    "D3o": [
+      [
+        "Postgres JSONB",
+        "検索が容易だが書き込み負荷が高い"
+      ],
+      [
+        "スナップショットと操作ログ",
+        "書き込みは安価だが圧縮が必要"
+      ]
+    ],
+    "D3why": "OT の操作ログと相性がよい",
+    "S7": [
+      "スナップショット圧縮と履歴再生",
+      "500 操作ごとに zstd 圧縮"
+    ]
+  },
+  "es": {
+    "name": "Canvasly · Pizarra colaborativa",
+    "S1": [
+      "Crear el monorepo",
+      "pnpm · apps/web, packages/core, packages/server"
+    ],
+    "D1": [
+      "Motor de renderizado",
+      "Zoom y desplazamiento fluidos con más de 5000 figuras."
+    ],
+    "D1o": [
+      [
+        "Núcleo propio en Canvas 2D",
+        "Control total. Hay que implementar la detección de clics y el diseño de texto."
+      ],
+      [
+        "Usar el SDK de tldraw",
+        "Rápido y maduro, con personalización limitada. Revisar la licencia."
+      ],
+      [
+        "SVG + React",
+        "Fácil de depurar, pero el DOM se ralentiza con muchas figuras."
+      ]
+    ],
+    "D1why": "Necesitamos control total para garantizar el rendimiento.",
+    "S2": [
+      "Sistema de diseño y componentes",
+      "Tokens, tema oscuro, barra y paneles"
+    ],
+    "S3": [
+      "Renderizado en Canvas",
+      "Redibujado parcial y quadtree para 60 fps con 5000 figuras"
+    ],
+    "D2": [
+      "Sincronización en tiempo real",
+      "Combinar automáticamente las ediciones simultáneas y sin conexión."
+    ],
+    "D2o": [
+      [
+        "CRDT (Yjs)",
+        "Funciona sin conexión. Falta medir memoria y GC en documentos grandes."
+      ],
+      [
+        "Servicio OT propio",
+        "El servidor controla el estado. Memoria acotada, transformaciones y reproducción propias."
+      ],
+      [
+        "Bloqueo de objetos y sondeo",
+        "Sencillo, pero incómodo y solo en línea."
+      ]
+    ],
+    "D2Cwhy": "Sin modo sin conexión",
+    "D2Awhy": "Validación rápida con una biblioteca probada",
+    "S4": [
+      "Integrar Yjs e y-websocket",
+      "Cursores compartidos y deshacer por transacción Yjs"
+    ],
+    "S5": [
+      "Prueba de carga con un documento grande",
+      "20 usuarios, 50 MB, 3,2 GB de RAM y pausas de GC de más de 400 ms"
+    ],
+    "note": "Por encima de 50 MB se acumulan marcas de borrado y el GC se ralentiza.",
+    "D2Afail": "Consumo excesivo de memoria",
+    "D2Bwhy": "Volver a OT para limitar la memoria",
+    "S6": [
+      "Prototipo de servidor OT",
+      "Rust + tokio, 10 000 operaciones en menos de 30 ms"
+    ],
+    "D3": [
+      "Almacenamiento de documentos",
+      "Se debe poder reproducir el historial."
+    ],
+    "D3o": [
+      [
+        "Postgres JSONB",
+        "Consultas sencillas, muchas escrituras"
+      ],
+      [
+        "Instantáneas y registro de operaciones",
+        "Escrituras económicas, requiere compactación"
+      ]
+    ],
+    "D3why": "Encaja con el registro OT",
+    "S7": [
+      "Compactar instantáneas y reproducir historial",
+      "Instantánea cada 500 operaciones con zstd"
+    ]
+  },
+  "fr": {
+    "name": "Canvasly · Tableau blanc collaboratif",
+    "S1": [
+      "Créer le monorepo",
+      "pnpm · apps/web, packages/core, packages/server"
+    ],
+    "D1": [
+      "Moteur de rendu",
+      "Zoom et déplacement fluides avec plus de 5 000 formes."
+    ],
+    "D1o": [
+      [
+        "Moteur Canvas 2D maison",
+        "Contrôle total. Détection des clics et mise en page du texte à développer."
+      ],
+      [
+        "Utiliser le SDK tldraw",
+        "Rapide et éprouvé, personnalisation limitée. Licence à vérifier."
+      ],
+      [
+        "SVG + React",
+        "Débogage facile, DOM trop lourd avec de nombreuses formes."
+      ]
+    ],
+    "D1why": "Les performances exigent un contrôle total.",
+    "S2": [
+      "Système de design et composants",
+      "Variables, thème sombre, barre d’outils et panneaux"
+    ],
+    "S3": [
+      "Rendu Canvas",
+      "Rendu partiel et arbre quaternaire pour 60 ips avec 5 000 formes"
+    ],
+    "D2": [
+      "Synchronisation en temps réel",
+      "Fusion automatique des modifications simultanées et hors ligne."
+    ],
+    "D2o": [
+      [
+        "CRDT (Yjs)",
+        "Mode hors ligne intégré. Mémoire et GC à mesurer sur les gros documents."
+      ],
+      [
+        "Service OT interne",
+        "État géré par le serveur. Mémoire bornée, transformations et relecture à développer."
+      ],
+      [
+        "Verrouillage et interrogation périodique",
+        "Simple, mais peu pratique et uniquement en ligne."
+      ]
+    ],
+    "D2Cwhy": "Pas de mode hors ligne",
+    "D2Awhy": "Validation rapide avec une bibliothèque éprouvée",
+    "S4": [
+      "Intégrer Yjs et y-websocket",
+      "Curseurs partagés et annulation par transaction Yjs"
+    ],
+    "S5": [
+      "Test de charge sur un gros document",
+      "20 utilisateurs, 50 Mo, 3,2 Go de RAM et pauses GC de plus de 400 ms"
+    ],
+    "note": "Au-delà de 50 Mo, les marqueurs de suppression ralentissent le GC.",
+    "D2Afail": "Consommation de mémoire excessive",
+    "D2Bwhy": "Reprendre OT pour limiter la mémoire",
+    "S6": [
+      "Prototype de serveur OT",
+      "Rust + tokio, 10 000 opérations en moins de 30 ms"
+    ],
+    "D3": [
+      "Stockage des documents",
+      "L’historique doit pouvoir être rejoué."
+    ],
+    "D3o": [
+      [
+        "Postgres JSONB",
+        "Requêtes simples, écritures coûteuses"
+      ],
+      [
+        "Instantanés et journal des opérations",
+        "Écriture économique, compactage nécessaire"
+      ]
+    ],
+    "D3why": "Compatible avec le journal OT",
+    "S7": [
+      "Compacter les instantanés et rejouer l’historique",
+      "Instantané toutes les 500 opérations avec zstd"
+    ]
+  },
+  "ko": {
+    "name": "Canvasly 협업 화이트보드",
+    "S1": [
+      "모노레포 구성",
+      "pnpm · apps/web, packages/core, packages/server"
+    ],
+    "D1": [
+      "렌더링 엔진",
+      "도형 5천 개 이상에서도 부드럽게 확대하고 이동해야 합니다."
+    ],
+    "D1o": [
+      [
+        "자체 Canvas 2D 코어",
+        "제어 범위가 넓지만 클릭 판정과 텍스트 배치를 직접 구현해야 합니다."
+      ],
+      [
+        "tldraw SDK 사용",
+        "빠르고 안정적이나 맞춤 설정에 제한이 있습니다. 라이선스 확인 필요."
+      ],
+      [
+        "SVG + React",
+        "디버깅은 쉽지만 도형이 많으면 DOM 부하가 큽니다."
+      ]
+    ],
+    "D1why": "성능이 중요해 직접 제어해야 합니다.",
+    "S2": [
+      "디자인 시스템과 구성 요소",
+      "토큰, 다크 테마, 도구 모음, 패널"
+    ],
+    "S3": [
+      "Canvas 렌더링 코어",
+      "부분 갱신과 쿼드트리로 도형 5천 개에서 60fps 유지"
+    ],
+    "D2": [
+      "실시간 동기화",
+      "동시 편집과 오프라인 변경을 자동 병합합니다."
+    ],
+    "D2o": [
+      [
+        "CRDT (Yjs)",
+        "오프라인 지원. 큰 문서의 메모리와 GC는 검증이 필요합니다."
+      ],
+      [
+        "자체 OT 서비스",
+        "서버 중심으로 메모리 제한 가능. 변환과 재생을 직접 구현합니다."
+      ],
+      [
+        "객체 잠금 및 폴링",
+        "간단하지만 불편하고 온라인에서만 작동합니다."
+      ]
+    ],
+    "D2Cwhy": "오프라인 미지원",
+    "D2Awhy": "검증된 라이브러리로 빠르게 테스트",
+    "S4": [
+      "Yjs와 y-websocket 통합",
+      "공유 커서, Yjs 트랜잭션 단위 실행 취소"
+    ],
+    "S5": [
+      "대용량 문서 부하 테스트",
+      "20명, 50MB 문서, RAM 3.2GB, GC 중단 400ms 초과"
+    ],
+    "note": "50MB를 넘으면 삭제 표시가 쌓여 GC가 느려집니다.",
+    "D2Afail": "메모리 사용량 초과",
+    "D2Bwhy": "메모리 제어를 위해 OT로 복귀",
+    "S6": [
+      "OT 서버 프로토타입",
+      "Rust + tokio, 1만 작업을 30ms 이내 재생"
+    ],
+    "D3": [
+      "문서 저장",
+      "버전 기록 재생 필요."
+    ],
+    "D3o": [
+      [
+        "Postgres JSONB",
+        "조회는 쉽지만 쓰기 부하가 큼"
+      ],
+      [
+        "스냅샷 및 작업 로그",
+        "쓰기 비용이 낮지만 압축 필요"
+      ]
+    ],
+    "D3why": "OT 작업 로그에 적합",
+    "S7": [
+      "스냅샷 압축 및 기록 재생",
+      "500개 작업마다 zstd로 스냅샷 압축"
+    ]
+  },
+  "ru": {
+    "name": "Canvasly · Совместная доска",
+    "S1": [
+      "Создать монорепозиторий",
+      "pnpm · apps/web, packages/core, packages/server"
+    ],
+    "D1": [
+      "Движок отрисовки",
+      "Плавное перемещение и масштабирование при 5000 фигурах и более."
+    ],
+    "D1o": [
+      [
+        "Собственное ядро Canvas 2D",
+        "Полный контроль, но обработку нажатий и размещение текста придётся писать самим."
+      ],
+      [
+        "Использовать tldraw SDK",
+        "Быстрый старт, ограниченная настройка. Проверить лицензию."
+      ],
+      [
+        "SVG + React",
+        "Удобная отладка, но множество фигур перегружает DOM."
+      ]
+    ],
+    "D1why": "Для высокой скорости нужен полный контроль.",
+    "S2": [
+      "Дизайн-система и компоненты",
+      "Токены, тёмная тема, панель инструментов и боковые панели"
+    ],
+    "S3": [
+      "Отрисовка на Canvas",
+      "Частичная перерисовка и дерево квадрантов дают 60 кадров/с при 5000 фигурах"
+    ],
+    "D2": [
+      "Синхронизация в реальном времени",
+      "Автоматически объединять параллельные и автономные правки."
+    ],
+    "D2o": [
+      [
+        "CRDT (Yjs)",
+        "Есть автономный режим. Память и сборка мусора на больших документах не проверены."
+      ],
+      [
+        "Свой сервис OT",
+        "Состоянием управляет сервер. Расход памяти ограничен, преобразования и повтор пишем сами."
+      ],
+      [
+        "Блокировка объектов и опрос",
+        "Просто, но неудобно и только онлайн."
+      ]
+    ],
+    "D2Cwhy": "Нет автономного режима",
+    "D2Awhy": "Быстрая проверка на готовой библиотеке",
+    "S4": [
+      "Интеграция Yjs и y-websocket",
+      "Общие курсоры и отмена транзакций Yjs"
+    ],
+    "S5": [
+      "Нагрузочный тест большого документа",
+      "20 пользователей, 50 МБ, 3,2 ГБ памяти, паузы GC свыше 400 мс"
+    ],
+    "note": "При объёме свыше 50 МБ метки удаления замедляют GC.",
+    "D2Afail": "Слишком высокий расход памяти",
+    "D2Bwhy": "Возвращаемся к OT для контроля памяти",
+    "S6": [
+      "Прототип сервера OT",
+      "Rust + tokio, 10 000 операций менее чем за 30 мс"
+    ],
+    "D3": [
+      "Хранение документов",
+      "Нужно воспроизводить историю версий."
+    ],
+    "D3o": [
+      [
+        "Postgres JSONB",
+        "Простые запросы, высокая нагрузка на запись"
+      ],
+      [
+        "Снимки и журнал операций",
+        "Дешёвая запись, нужно сжатие"
+      ]
+    ],
+    "D3why": "Совместимо с журналом OT",
+    "S7": [
+      "Сжатие снимков и повтор истории",
+      "Снимок каждые 500 операций, сжатие zstd"
+    ]
+  }
+}

@@ -32,9 +32,9 @@ Forkline 为项目维护一份**决策谱系**：每一个分叉、每一个方�
 
 ### 2. 下载桌面应用
 
-[下载 Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest)，选择 Windows（.exe）、macOS（.dmg，Apple 芯片或 Intel）或 Linux（.AppImage）。打开后点 **体验示例项目**，按 **空格** 回放。点一个失败方案就能看到放弃它的原因。每次从欢迎页进入都会重置示例。
+[下载 Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest)，选择 Windows（.exe）或 Linux（.AppImage）。打开后点 **体验示例项目**，按 **空格** 回放。点一个失败方案就能看到放弃它的原因。每次从欢迎页进入都会重置示例。
 
-按 **?** 查看快捷键。点击 **导出 → 复制 Mermaid**，即可将项目图粘贴到 PR 或文档里。
+点击顶栏的语言按钮即可切换英语、简体中文、德语、日语、西班牙语、法语、韩语或俄语，重启后保留选择。按 **?** 查看快捷键。点击 **导出 → 复制 Mermaid**，即可将项目图粘贴到 PR 或文档里。
 
 ### 3. 自己安装
 
@@ -91,9 +91,9 @@ forkline export --md               # Mermaid
 
 ## 桌面应用
 
-**[下载最新版本](https://github.com/Init-Blank-Studio/forkline/releases/latest)** —— Windows `.exe`、macOS `.dmg`（Apple 芯片和 Intel 都有）、Linux `.AppImage`。也可以在命令行运行 `forkline ui`。
+**[下载最新版本](https://github.com/Init-Blank-Studio/forkline/releases/latest)** —— Windows `.exe` 和 Linux `.AppImage`。也可以在命令行运行 `forkline ui`。
 
-> 安装包暂未做代码签名。**Windows：** 弹出 SmartScreen 时点"更多信息 → 仍要运行"。**macOS：** 第一次打开时右键点应用 → "打开" → "打开"。**Linux：** `chmod +x Forkline-*.AppImage`。
+> 安装包暂未签名。Linux 用户请运行 `chmod +x Forkline-*.AppImage` 添加执行权限。
 
 打开项目文件夹，或在项目里运行 `forkline ui`；智能体工作时谱系图会实时更新。
 
@@ -107,7 +107,7 @@ forkline export --md               # Mermaid
 
 移动和整理只修改本机布局，按 Ctrl/Cmd+Z 撤销。按 Esc 取消框选。
 
-**桌面更新** 从 0.1.5 起，安装版启动后会检查 GitHub Releases，不上传项目内容。Windows 和 Linux AppImage 自动下载新版，可立即重启或退出时安装。未签名的 macOS 版会提示下载。设置环境变量 `FORKLINE_NO_UPDATE=1` 可关闭检查。CLI 和源码启动的版本需单独更新。
+**桌面更新** 从 0.1.5 起，安装版启动后会检查 GitHub Releases，不上传项目内容。Windows 和 Linux AppImage 自动下载新版，可立即重启或退出时安装。设置环境变量 `FORKLINE_NO_UPDATE=1` 可关闭检查。CLI 和源码启动的版本需单独更新。
 
 维护者发布新版时，先用 `npm version patch --no-git-tag-version` 递增版本号，提交并推送到 main。CI 通过后在本机运行 `npm run release`，GitHub 会构建安装包和更新清单并一起发布。同版本替换不会触发自动更新。
 

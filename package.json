@@ -1,6 +1,6 @@
 {
   "name": "forkline",
-  "version": "0.1.8",
+  "version": "1.0.0",
   "description": "Decision lineage for multi-agent development. Every fork, every road not taken — live, replayable, shared by Claude Code, Codex, Antigravity and any MCP agent.",
   "keywords": [
     "ai-agents",
@@ -51,7 +51,6 @@
     "demo": "node bin/forkline.js demo --dir demo-project && electron . demo-project",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",
-    "dist:mac": "electron-builder --mac",
     "dist:linux": "electron-builder --linux"
   },
   "devDependencies": {
@@ -87,18 +86,6 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    },
-    "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
-      "category": "public.app-category.developer-tools"
     },
     "linux": {
       "target": [

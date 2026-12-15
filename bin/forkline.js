@@ -141,7 +141,36 @@ function main() {
   const agent = detectAgent(flags);
   const s = (v) => (typeof v === 'string' ? v : undefined);
 
-  if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help' || flags.help) return console.log(HELP[I18n.getLang()]);
+  const help = (HELP[I18n.getLang()] || `forkline ${pkg.version} — ${t('ui.welcomeTitle')}
+
+${t('cli.noteUsage').split(':')[0]}: forkline <cmd> [--agent ID] [--dir PATH] [--lang en|zh]
+
+${t('dr.actions')}
+  setup [--dry-run] [--agents claude,codex,gemini,cursor] [--remove]    MCP
+  init [--name N] [--all]    ${t('ui.initBtn')}
+  decide "…" -o "A: … :: …" -o "B: …" [--after ID] [--context TEXT]
+  option <D#> "C: … :: …"    ${t('type.option')}
+  choose <D#.X> [--why TEXT]    ${t('act.choose')}
+  revive <D#.X> [--why TEXT]    ${t('act.revive')}
+  park | reject | fail <D#.X> [--why TEXT]    ${['parked','rejected','failed'].map(k => t('act.' + k)).join(' / ')}
+  step "…" [--after ID] [--detail TEXT] [--status active|done|failed|blocked]
+  done <S#> | status <ID> <status> [--why TEXT]
+  note <ID> "…"    edit <ID> [--title TEXT] [--detail TEXT]    focus <ID>
+  --ref <PATH|COMMIT>    --at <ISO> --source <SRC>
+
+${t('dr.lineage')}
+  resume                 ${t('cli.resume.route').slice(3)}
+  show [--json]          ${t('dr.lineage')}
+  context [ID]           ${t('dr.context')}
+  parked                 ${t('ui.alts')}
+  log [-n 20]            ${t('ui.importedTag')}
+  export [--md]          Mermaid / Markdown
+  backfill [--status | --ack <TOKEN> | --skip | --alias <PATH>]
+  ui [PATH]              ${t('ui.open')}
+  mcp [--agent ID]       MCP / stdio
+  protocol [ID]          CLAUDE.md / AGENTS.md
+  demo [--dir PATH]      ${t('ui.demo')}`).replaceAll('en|zh', I18n.languages.join('|'));
+  if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help' || flags.help) return console.log(help);
   if (cmd === '-v' || cmd === '--version' || cmd === 'version') return console.log(pkg.version);
 
   if (cmd === 'init') {
@@ -199,7 +228,7 @@ function main() {
     parked: () => ({}),
     log: () => ({ n: flags.n })
   };
-  if (!argsFor[cmd]) die(t('cli.unknown', { cmd }) + '\n\n' + HELP[I18n.getLang()]);
+  if (!argsFor[cmd]) die(t('cli.unknown', { cmd }) + '\n\n' + help);
   try {
     console.log(commands[cmd](root, agent, argsFor[cmd]()));
   } catch (e) {

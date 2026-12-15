@@ -36,9 +36,9 @@ Restart your agent after setup to load the MCP tools. You can choose how much pr
 
 ### 2. Try the desktop app
 
-[Download Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest) for Windows (.exe), macOS (.dmg, Apple silicon or Intel) or Linux (.AppImage). Choose **Try Demo** and press **Space** to replay the project. Open a failed option to see why it was dropped. Each demo launch resets the sample.
+[Download Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest) for Windows (.exe) or Linux (.AppImage). Choose **Try Demo** and press **Space** to replay the project. Open a failed option to see why it was dropped. Each demo launch resets the sample.
 
-Press **?** for shortcuts. Use **Export → Copy Mermaid** to paste the project diagram into a pull request.
+Choose English, 简体中文, Deutsch, 日本語, Español, Français, 한국어 or Русский from the language menu in the toolbar. Forkline remembers your choice. Press **?** for shortcuts. Use **Export → Copy Mermaid** to paste the project diagram into a pull request.
 
 ### 3. Install manually
 
@@ -122,9 +122,9 @@ forkline export --md               # Mermaid
 
 ## Desktop app
 
-**[Download the latest release](https://github.com/Init-Blank-Studio/forkline/releases/latest)** — Windows `.exe`, macOS `.dmg` (Apple Silicon and Intel), Linux `.AppImage`. Or run `forkline ui` from the CLI (uses a local Electron, or fetches it once via `npx`).
+**[Download the latest release](https://github.com/Init-Blank-Studio/forkline/releases/latest)** — Windows `.exe` and Linux `.AppImage`. Or run `forkline ui` from the CLI (uses a local Electron, or fetches it once via `npx`).
 
-> The installers are not code-signed yet. **Windows:** on the SmartScreen prompt click *More info → Run anyway*. **macOS:** right-click the app → *Open* → *Open* (only the first time). **Linux:** `chmod +x Forkline-*.AppImage`.
+> These builds are unsigned. On Linux, run `chmod +x Forkline-*.AppImage` to make the file executable.
 
 Open a project folder, or launch it from a project with `forkline ui`. The map updates live while agents work.
 
@@ -162,7 +162,7 @@ npm run demo
 
 **Where is data stored?** Project events stay in `.forkline/events.jsonl`. Layout edits stay on this device. Undo a move or tidy with Ctrl/Cmd+Z.
 
-**Desktop updates** Starting with 0.1.5, installed builds check GitHub Releases at startup without uploading project content. Windows and Linux AppImage download newer versions and install on exit or restart. Unsigned macOS builds offer a download link. Set `FORKLINE_NO_UPDATE=1` to skip checks. CLI and source installs are separate.
+**Desktop updates** Starting with 0.1.5, installed builds check GitHub Releases at startup without uploading project content. Windows and Linux AppImage download newer versions and install on exit or restart. Set `FORKLINE_NO_UPDATE=1` to skip checks. CLI and source installs are separate.
 
 **What does backfill read?** Only local transcripts: `~/.claude/projects`, `~/.codex/sessions`, and Antigravity's local search index (experimental, Node 22.5+). Excerpts are filtered to decision-like passages, common secret formats are redacted, and they go only to the agent you are already using. Progress is kept per machine in `.forkline/history.json` (git-ignored).
 

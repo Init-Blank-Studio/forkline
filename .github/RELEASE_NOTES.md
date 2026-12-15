@@ -1,28 +1,22 @@
-## Forkline v0.1.8
+## Forkline 1.0.0
 
-Open **Try Demo** on the welcome screen and press **Space**. Watch a whiteboard project hit a memory limit and return to an earlier design. The sample resets each time you launch it and stays out of Recent.
+Replay how a project evolved, reopen a discarded option and hand it to another agent. **Try Demo** opens a sample project without an account. Press **Space** to replay it or **?** for shortcuts.
 
-- Press **?** for keyboard shortcuts in English or Chinese.
-- In an empty project, copy the setup prompt into Claude Code, Codex, Antigravity or Cursor.
-- Use **Export** to save a PNG of the viewport or copy a Mermaid Markdown block for a PR.
+- Choose **English · 简体中文 · Deutsch · 日本語 · Español · Français · 한국어 · Русский** from the toolbar. Each language includes its own demo.
+- Track multiple projects, join parallel branches, switch between light and dark themes, and copy Mermaid diagrams into pull requests.
+- The new transparent logo appears in the title bar, welcome screen and app icon.
 
 ### Downloads
 
 | Platform | File |
 | --- | --- |
-| Windows x64 | `Forkline-0.1.8-win-x64.exe` |
-| macOS Apple silicon | `Forkline-0.1.8-mac-arm64.dmg` |
-| macOS Intel | `Forkline-0.1.8-mac-x64.dmg` |
-| Linux x86_64 | `Forkline-0.1.8-linux-x86_64.AppImage` |
+| Windows x64 | `Forkline-1.0.0-win-x64.exe` |
+| Linux x86_64 | `Forkline-1.0.0-linux-x86_64.AppImage` |
 
-Installers are unsigned. On Linux, mark the AppImage executable before opening it. For agent setup, follow [AGENT_SETUP.md](https://github.com/Init-Blank-Studio/forkline/blob/v0.1.8/AGENT_SETUP.md).
+These builds are unsigned. On Linux, mark the AppImage executable. To connect an agent, follow [AGENT_SETUP.md](https://github.com/Init-Blank-Studio/forkline/blob/v1.0.0/AGENT_SETUP.md). Optional history refresh uses the corresponding signed-in CLI and consumes account quota.
 
 ### 中文
 
-在欢迎页点 **体验示例项目**，按空格回放协作白板项目。看看团队遇到内存瓶颈后，怎样重新启用之前搁置的方案。示例每次打开时重置，不进入最近项目列表。
+Forkline 1.0.0 正式版支持八种语言。点击顶栏语言按钮切换，应用会记住选择。欢迎页点 **体验示例项目**，按空格回放，按 **?** 查看快捷键。
 
-- 按 **?** 查看快捷键，支持中英文和日夜主题。
-- 在空项目中点 **复制 AI 接入指令**，粘贴给 Claude Code、Codex、Antigravity 或 Cursor。
-- 点击 **导出** 保存当前视口的 PNG，或复制可粘贴到 PR 和文档的 Mermaid 代码块。
-
-安装包尚未签名。需要智能体协助安装时，可把下方 **Source code (zip)** 交给 Codex，让它按包内的 AGENT_SETUP.md 配置项目。
+支持多项目标签、并行分支合流、日夜模式和 Mermaid 导出。新版透明图标已同步到顶栏和欢迎页。当前提供 Windows 和 Linux 安装包，尚未签名。需要接入智能体时，把 **Source code (zip)** 交给 Codex，让它按包内 AGENT_SETUP.md 配置。可选的历史刷新会使用对应账号额度。

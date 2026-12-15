@@ -11,9 +11,12 @@ function newer(tag, current) {
   return false;
 }
 
-async function check(win, zh, remember, electron = require('electron'), getUpdater = () => require('electron-updater').autoUpdater, platform = process.platform) {
+async function check(win, language, remember, electron = require('electron'), getUpdater = () => require('electron-updater').autoUpdater, platform = process.platform) {
+  const locale = () => typeof language === 'function' ? language() : language === true ? 'zh' : language;
+  const t = (key, vars) => require('../lib/i18n').translate(locale(), key, vars);
   const { app, dialog, shell, net } = electron;
   if (platform === 'darwin') {
+    const zh = require('../lib/i18n').normalize(locale()) === 'zh';
     // Unsigned DMGs require a manual install. Never open a URL supplied by the feed.
     const res = await net.fetch('https://api.github.com/repos/Init-Blank-Studio/forkline/releases/latest');
     if (!res.ok) return;
@@ -38,9 +41,9 @@ async function check(win, zh, remember, electron = require('electron'), getUpdat
   updater.once('update-downloaded', ({ version }) => {
     if (win.isDestroyed()) return;
     dialog.showMessageBox(win, {
-      message: zh ? 'Forkline ' + version + ' 已下载' : 'Forkline ' + version + ' is ready',
-      detail: zh ? '可以立即重启，也可以继续工作，退出时自动安装。' : 'Restart now or keep working and install on exit.',
-      buttons: zh ? ['退出时安装', '立即重启'] : ['Install on exit', 'Restart now'],
+      message: t('update.ready', { version }),
+      detail: t('update.detail'),
+      buttons: [t('update.exit'), t('update.restart')],
       defaultId: 0, cancelId: 0
     }).then(({ response }) => {
       if (response !== 1 || win.isDestroyed()) return;

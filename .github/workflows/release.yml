@@ -27,8 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Build both DMG architectures on Intel while ARM64 runners are at capacity.
-        os: [windows-latest, macos-15-intel, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,7 +47,6 @@ jobs:
           case "$RUNNER_OS" in
             Windows) files=(dist/Forkline-${GITHUB_REF_NAME#v}-win-x64.exe dist/latest.yml) ;;
             Linux) files=(dist/Forkline-${GITHUB_REF_NAME#v}-linux-x86_64.AppImage dist/latest-linux.yml) ;;
-            macOS) files=(dist/Forkline-${GITHUB_REF_NAME#v}-mac-{arm64,x64}.dmg) ;;
           esac
           for file in "${files[@]}"; do test -s "$file"; done
           echo "Uploading: ${files[*]}"
@@ -66,7 +64,7 @@ jobs:
         run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
 
   npm:
-    if: github.ref_name != 'v0.1.8'
+    if: vars.FORKLINE_PUBLISH_NPM == 'true' && github.ref_name != 'v1.0.0'
     name: publish to npm
     runs-on: ubuntu-latest
     needs: publish

@@ -57,7 +57,15 @@ code, .mono { font-family: var(--mono); }
 #topbar { position: absolute; top: 0; left: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 16px; padding: 0 150px 0 14px; z-index: 40; -webkit-app-region: drag; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, rgba(7,8,12,.92), rgba(7,8,12,.72)); backdrop-filter: blur(18px) saturate(140%); }
 #topbar > * { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: center; gap: 9px; -webkit-app-region: drag; min-width: 0; }
-.mark { width: 20px; height: 20px; flex: none; }
+.mark { width: 28px; height: 28px; flex: none; }
+#languageMenu { inset: 42px 12px auto auto; margin: 0; min-width: 174px; padding: 5px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 12px 36px #10143030; }
+#languageMenu button { display: flex; justify-content: space-between; width: 100%; padding: 8px 12px; border-radius: 7px; }
+#languageMenu button:hover { background: var(--surface-2); }
+#languageMenu [aria-pressed=true] { color: var(--violet); font-weight: 600; }
+#languageMenu [aria-pressed=true]::after { content: '✓'; }
+html:not(:is(:lang(zh),:lang(en),:lang(ko),:lang(ja))) .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stat span { overflow-wrap: anywhere; }
+.actions { flex-shrink: 0; }
 .word { font-weight: 650; letter-spacing: .01em; font-size: 13.5px; }
 .sep { color: var(--ink-4); }
 .proj { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
@@ -412,8 +420,8 @@ kbd { font: 10.5px var(--mono); color: var(--ink-3); padding: 2px 6px; border-ra
 .welcome { width: min(560px, 90vw); text-align: center; }
 .welcome > * { animation: rise 1s var(--ease) both; }
 .welcome > *:nth-child(2) { animation-delay: .08s; } .welcome > *:nth-child(3) { animation-delay: .16s; } .welcome > *:nth-child(n+4) { animation-delay: .24s; }
-.glyph { width: 74px; height: 74px; margin: 0 auto 26px; border-radius: 22px; display: grid; place-items: center; background: linear-gradient(180deg, rgba(157,140,255,.12), rgba(95,224,200,.05)); border: 1px solid rgba(157,140,255,.25); box-shadow: 0 20px 60px -20px rgba(157,140,255,.6), 0 1px 0 rgba(255,255,255,.08) inset; }
-.glyph svg { width: 40px; height: 40px; }
+.glyph { width: 84px; height: 84px; margin: 0 auto 16px; }
+.glyph svg { width: 100%; height: 100%; }
 .welcome h1 { margin: 0 0 12px; font-size: 28px; font-weight: 650; letter-spacing: -.005em; background: linear-gradient(180deg, #fff, #b9bccb); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .welcome > p { margin: 0 auto 26px; max-width: 460px; color: var(--ink-2); font-size: 13.5px; line-height: 1.75; }
 .welcome code { font-size: 12px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.06); color: var(--ink); }

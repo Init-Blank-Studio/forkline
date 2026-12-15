@@ -4,11 +4,13 @@
 
 # Forkline
 
+[![npm](https://img.shields.io/npm/v/forkline.svg)](https://www.npmjs.com/package/forkline)
+
 **Git 记录 AI 写了什么代码，Forkline 记录 AI 没走的那些路。**
 
 `/compact`、新开会话、在 Claude 和 Codex 之间切换——B 计划再也不会丢。
 
-[English](README.md) · 简体中文
+[English](README.md) · **简体中文** · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Русский](README.ru.md)
 
 <img src="docs/demo.gif" width="820" alt="Forkline 回放项目历史：分叉、失败的路线、被重新启用的备选方案">
 
@@ -34,14 +36,14 @@ Forkline 为项目维护一份**决策谱系**：每一个分叉、每一个方�
 
 [下载 Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest)，选择 Windows（.exe）或 Linux（.AppImage）。打开后点 **体验示例项目**，按 **空格** 回放。点一个失败方案就能看到放弃它的原因。每次从欢迎页进入都会重置示例。
 
-点击顶栏的语言按钮即可切换英语、简体中文、德语、日语、西班牙语、法语、韩语或俄语，重启后保留选择。按 **?** 查看快捷键。点击 **导出 → 复制 Mermaid**，即可将项目图粘贴到 PR 或文档里。
+首次启动时选择英语、简体中文、德语、日语、西班牙语、法语、韩语或俄语。之后在顶栏切换语言，示例也会同步切换。点右上角的 **书本图标** 重看六段操作动图，按 **?** 查看快捷键。点击 **导出 → 复制 Mermaid**，即可将项目图粘贴到 PR 或文档里。
 
 ### 3. 自己安装
 
-安装 Node.js 18+ 和 Git 后，在项目目录执行四条命令。
+安装 Node.js 18+ 和 npm 后，在项目目录执行四条命令。
 
 ```bash
-npm install -g github:Init-Blank-Studio/forkline
+npm install -g forkline
 forkline setup
 forkline init --lang zh
 forkline ui
@@ -69,9 +71,9 @@ forkline ui
 - **时间旅行**——只追加的事件日志。拖动时间轴到任意时刻，或按 <kbd>空格</kbd> 回放整个项目。
 - **实时、多智能体**——Claude、Codex、Antigravity 和你可以同时写入（加锁，不会损坏），新事件以作者的颜色动画出现。
 - **代码锚点**——用 `--ref` 把文件或 commit 绑定到决策上，回到老路线时直接定位代码现场。
-- **分享**——`forkline export --md` 输出 Mermaid 流程图，可直接贴进 PR、Issue、README；桌面应用可导出 PNG。
+- **分享**——在桌面应用里复制 Mermaid，或运行 `forkline export --md`，把流程图贴进 PR、Issue 或 README。也可以导出当前视图的 PNG。
 - **原生支持 Git**——`.forkline/events.jsonl` 是可提交的纯文本。`init` 会配置 git 的 `merge=union`，两个分支各自追加事件也不会冲突。
-- **中英双语**——界面、命令行和智能体协议。
+- **八种语言**——英语、简体中文、德语、日语、西班牙语、法语、韩语、俄语。顶栏可切换界面语言，每种语言都有对应的示例项目。命令行可用 `forkline show --lang de` 指定语言，项目笔记保留原文。
 
 ## 命令行
 
@@ -91,7 +93,7 @@ forkline export --md               # Mermaid
 
 ## 桌面应用
 
-**[下载最新版本](https://github.com/Init-Blank-Studio/forkline/releases/latest)** —— Windows `.exe` 和 Linux `.AppImage`。也可以在命令行运行 `forkline ui`。
+**[下载最新版本](https://github.com/Init-Blank-Studio/forkline/releases/latest)**，选择 Windows x64（`.exe`）或 Linux x86_64（`.AppImage`）。macOS 用户可按[手动安装步骤](#3-自己安装)安装命令行工具，再运行 `forkline ui`。首次启动时，若本机没有 Electron，CLI 会通过 `npx` 下载。
 
 > 安装包暂未签名。Linux 用户请运行 `chmod +x Forkline-*.AppImage` 添加执行权限。
 

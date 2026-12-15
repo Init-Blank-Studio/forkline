@@ -4,6 +4,8 @@
 
 # Forkline
 
+[![npm](https://img.shields.io/npm/v/forkline.svg)](https://www.npmjs.com/package/forkline)
+
 **Git tracks what your AI coded. Forkline tracks the roads it didn't take.**
 
 `/compact`, a new session, or switching Claude ↔ Codex never loses Plan B again.
@@ -12,7 +14,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-8ea6ff.svg)](LICENSE)
 ![MCP](https://img.shields.io/badge/MCP-server-5fe0c8.svg)
 
-English · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Русский](README.ru.md)
 
 <img src="docs/demo.gif" width="820" alt="Forkline replaying a project's history: forks, a failed route, and the revived alternative">
 
@@ -38,14 +40,14 @@ Restart your agent after setup to load the MCP tools. You can choose how much pr
 
 [Download Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest) for Windows (.exe) or Linux (.AppImage). Choose **Try Demo** and press **Space** to replay the project. Open a failed option to see why it was dropped. Each demo launch resets the sample.
 
-Choose English, 简体中文, Deutsch, 日本語, Español, Français, 한국어 or Русский from the language menu in the toolbar. Forkline remembers your choice. Press **?** for shortcuts. Use **Export → Copy Mermaid** to paste the project diagram into a pull request.
+Choose English, 简体中文, Deutsch, 日本語, Español, Français, 한국어 or Русский on first launch. The demo follows your toolbar language. Open the **book icon** for six animated lessons or press **?** for shortcuts. Use **Export → Copy Mermaid** to paste the project diagram into a pull request.
 
 ### 3. Install manually
 
-Run these four commands from your project folder with Node.js 18+ and Git installed.
+Run these four commands from your project folder with Node.js 18+ and npm installed.
 
 ```bash
-npm install -g github:Init-Blank-Studio/forkline
+npm install -g forkline
 forkline setup
 forkline init
 forkline ui
@@ -82,9 +84,9 @@ The project protocol tells agents when to record a decision and to call `forklin
 - **Time travel** — an append-only event log. Scrub the timeline to any moment, or press <kbd>Space</kbd> to replay the whole project.
 - **Live, multi-agent** — Claude, Codex, Antigravity and you write to the same log at the same time (locked, never corrupts); new events animate in with the author's colour.
 - **Code anchors** — attach files or commits to any decision with `--ref`, so reviving an old route starts at the right code.
-- **Share it** — `forkline export --md` prints a Mermaid flowchart for PRs, issues and READMEs; the app exports PNG.
+- **Share it** — copy a Mermaid diagram from the app or run `forkline export --md` for a PR, issue or README. Export a PNG to share the current view.
 - **Git-native** — `.forkline/events.jsonl` is plain text you commit. `init` configures git's `merge=union`, so two branches appending events never conflict.
-- **English & 简体中文** — UI, CLI and agent protocol.
+- **Eight languages** — English, 简体中文, Deutsch, 日本語, Español, Français, 한국어 and Русский. Choose a language in the toolbar or run `forkline show --lang de` in the CLI. The interface and demos are localized. Project notes stay in their original language.
 
 <p align="center"><img src="docs/screenshot-drawer.png" width="900" alt="Detail drawer: rationale, sibling options, hand-off instruction, lineage and full event trace"></p>
 
@@ -122,7 +124,7 @@ forkline export --md               # Mermaid
 
 ## Desktop app
 
-**[Download the latest release](https://github.com/Init-Blank-Studio/forkline/releases/latest)** — Windows `.exe` and Linux `.AppImage`. Or run `forkline ui` from the CLI (uses a local Electron, or fetches it once via `npx`).
+**[Download the latest release](https://github.com/Init-Blank-Studio/forkline/releases/latest)** for Windows x64 (`.exe`) or Linux x86_64 (`.AppImage`). On macOS, follow the [manual installation steps](#3-install-manually) and launch with `forkline ui`. The CLI uses local Electron or downloads it on the first run via `npx`.
 
 > These builds are unsigned. On Linux, run `chmod +x Forkline-*.AppImage` to make the file executable.
 

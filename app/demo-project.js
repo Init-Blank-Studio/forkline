@@ -24,13 +24,27 @@ function openDemo(home, lang) {
   return fs.realpathSync.native(root);
 }
 
-function exportMermaid(root, current, lang) {
+function samplesFor(text) {
+  const samples = Object.fromEntries(i18n.languages.map(l => [l, demo.events(l)]));
+  // Only replace an exact, unedited seed in a session-owned demo.
+  return Object.values(samples).some(events => text.startsWith(events.map(e => JSON.stringify(e)).join('\n') + '\n'))
+    ? samples : undefined;
+}
+
+function exportMermaid(root, current, lang, isDemo = false) {
   if (!current || typeof root !== 'string' || root !== current.root) return null;
   const previous = i18n.getLang();
   try {
     if (i18n.supports(lang)) i18n.setLang(lang);
-    return require('../lib/commands').commands.export(root, 'human', { markdown: true });
+    let state;
+    if (isDemo) {
+      const text = fs.readFileSync(Store.logPath(root), 'utf8');
+      const sample = samplesFor(text)?.[i18n.getLang()];
+      const model = require('../lib/model');
+      if (sample) state = model.reduce(sample.concat(model.parseLog(text).events.slice(sample.length)));
+    }
+    return require('../lib/commands').commands.export(root, 'human', { markdown: true }, state);
   } finally { i18n.setLang(previous); }
 }
 
-module.exports = { openDemo, exportMermaid };
+module.exports = { openDemo, exportMermaid, samplesFor };

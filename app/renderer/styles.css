@@ -398,11 +398,28 @@ kbd { font: 10.5px var(--mono); color: var(--ink-3); padding: 2px 6px; border-ra
 .wbtns { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 #copySetup { display: none; margin: 20px auto 0; pointer-events: auto; }
 #app.blank:not(.no-project) #copySetup:not([hidden]) { display: block; }
-#shortcuts, #exportMenu {
+#firstLanguage, #shortcuts, #exportMenu {
   color: var(--ink); background: var(--surface); border: 1px solid var(--line-2);
   box-shadow: 0 18px 64px #0007; border-radius: 18px; padding: 22px 26px;
 }
-#shortcuts { width: min(440px, 90vw); max-height: 90vh; }
+#firstLanguage { margin: auto; width: min(420px, 92vw); text-align: center; padding: 26px 30px 32px; }
+#firstLanguage::backdrop { background: radial-gradient(ellipse at 40% 15%, color-mix(in srgb, var(--violet) 12%, var(--bg)), var(--bg) 70%); }
+#firstLanguage h1 { font-size: 21px; margin: 0 0 24px; }
+#firstLanguage div { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+#firstLanguage button { padding: 13px 6px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface-2); font-size: 15px; }
+#firstLanguage button:hover, #firstLanguage button:focus-visible { border-color: var(--violet); color: var(--violet); }
+#shortcuts { width: min(534px, 90vw); max-height: 90vh; margin: auto; overflow: auto; }
+#tour img { display: block; width: 100%; height: auto; border-radius: 12px; margin: 14px 0; }
+#tour h3 { margin: 0; font-size: 16px; }
+#tour p { margin: 6px 0 14px; color: var(--ink-2); line-height: 1.5; min-height: 3em; }
+#tour footer { display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#tour footer button { padding: 8px 16px; background: var(--surface-2); border-radius: 9px; font-size: 14px; }
+#tour footer button:disabled { opacity: .35; }
+#tour #nextStep { margin-left: auto; background: linear-gradient(110deg,#b2a3ff,#80e0d4); color: #10121a; font-weight: 650; }
+#shortcuts summary { border-top: 1px solid var(--line-2); margin-top: 16px; padding-top: 14px; cursor: pointer; color: var(--ink-2); }
+#shortcuts:has(details[open]) #tour { display: none; }
+#mapHint { position: absolute; bottom: 83px; left: 22px; right: 20px; color: var(--ink-2); opacity: .72; z-index: 4; pointer-events: none; font-size: 12px; }
+:is(.no-project,.blank,.drawer-open) #mapHint, #stage:is(.linking,.group-drag) #mapHint { display: none; }
 #shortcuts::backdrop { background: #020410a8; backdrop-filter: blur(5px); }
 #shortcuts header { display: flex; justify-content: space-between; align-items: center; }
 #shortcuts h2 { margin: 0; font-size: 18px; }

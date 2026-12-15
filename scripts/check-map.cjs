@@ -7,6 +7,7 @@ const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'forkline-map-
 const root = path.join(dir, 'project');
 fs.mkdirSync(root);
 app.setPath('userData', dir);
+process.env.FORKLINE_LANG = 'en';
 process.argv.splice(2, process.argv.length, root, '--screenshot=' + path.join(dir, 'map.png'));
 Store.init(root,'Join test','test');
 if (!Store.load(root).state.nodes.size) {

@@ -75,12 +75,14 @@ function applyStatic() {
 function setLang(l) {
   const draft = $('#noteIn')?.value;
   I.setLang(l);
+  if (tabs.get(st.root)?.samples) st.events = localizedEvents(st.events);
   applyStatic();
   drawTabs();
   api.setPref('lang', l);
   for (const el of els.values()) el.firstElementChild._html = null; // force re-render of card text
   $('#alts')._k = null; $('#tlTicks')._n = null; $('#drawerBody')._k = null;
   if (st.root) render();
+  if (tabs.get(st.root)?.samples) $('#projName').textContent = st.events[0].name;
   if (draft && $('#noteIn')) $('#noteIn').value = draft;
 }
 
@@ -151,6 +153,7 @@ const setD = (p, d) => { p.style.d = `path("${d}")`; };
 function render(opts = {}) {
   const m = st.model = M.reduce(st.events, st.cursor);
   if (!st.live && linking) setLinkMode(false);
+  $('#mapHint').hidden = !st.live;
   $('#newBlock').disabled = !st.live || mapBusy;
   $('#connectBlocks').disabled = !st.live || mapBusy || m.nodes.size < 2;
   $('#undoMap').disabled = !st.live || !mapUndo.length || mapBusy;
@@ -571,11 +574,17 @@ function clearCanvas() {
   blocksEl.innerHTML = ''; cardsEl.innerHTML = ''; edgeLayer.innerHTML = '';
 }
 
+// Only the built-in scenario changes language. Keep appended events and view state intact.
+function localizedEvents(events) {
+  const sample = tabs.get(st.root)?.samples?.[I.getLang()];
+  return sample ? sample.concat(events.slice(sample.length)) : events;
+}
+
 function load(root, text, viewState) {
   headingCycle = null;
   st.root = root;
   loadMapEdits(root);
-  st.events = M.parseLog(text).events;
+  st.events = localizedEvents(M.parseLog(text).events);
   st.live = viewState?.live ?? true;
   st.cursor = st.live ? st.events.length : Math.min(st.events.length, viewState.cursor);
   st.sel = viewState?.sel || null; st.agent = viewState?.agent || null;
@@ -601,7 +610,7 @@ function onLog(text) {
   if (!st.root) return;
   const root = st.root;
   const prev = st.events.length;
-  const next = M.parseLog(text).events;
+  const next = localizedEvents(M.parseLog(text).events);
   if (next.length < prev) { st.events = next; st.cursor = next.length; st.live = true; render(); return; }
   if (next.length === prev) return;
   st.events = next;
@@ -667,7 +676,29 @@ function renderRecent(list) {
 /* ───────────────────────── interaction ───────────────────────── */
 function bindWelcomeTools() {
   const help = $('#shortcuts'), menu = $('#exportMenu');
-  $('#btnHelp').onclick = () => help.showModal();
+  const steps = ['move', 'select', 'pan', 'connect', 'detach', 'replay'];
+  const keys = help.querySelector('details');
+  let page = 0;
+  function showStep(index) {
+    page = index;
+    const step = steps[page];
+    $('#tour img').src = 'guide/' + step + '.gif';
+    $('#tour h3').textContent = t('guide.' + step);
+    $('#tour p').textContent = t('guide.' + step + 'Text');
+    $('#tour footer span').textContent = (page + 1) + ' / ' + steps.length;
+    $('#prevStep').disabled = page === 0;
+    $('#nextStep').textContent = t(page + 1 === steps.length ? 'guide.done' : 'guide.next');
+  }
+  function openGuide(keyboard) {
+    keys.open = keyboard;
+    showStep(0);
+    help.showModal();
+    help.scrollTop = 0;
+  }
+  $('#btnHelp').onclick = () => openGuide(false);
+  $('#prevStep').onclick = () => showStep(page - 1);
+  $('#nextStep').onclick = () => page + 1 === steps.length ? help.close() : showStep(page + 1);
+  help.onclose = () => $('#tour img').removeAttribute('src');
   help.querySelector('button').onclick = () => help.close();
   help.onclick = e => {
     const r = help.getBoundingClientRect();
@@ -675,13 +706,17 @@ function bindWelcomeTools() {
   };
   window.addEventListener('keydown', e => {
     if (help.open || menu.matches(':popover-open') || $('#languageMenu').matches(':popover-open')) {
+      if (help.open && !keys.open && ['ArrowLeft','ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        showStep(Math.max(0, Math.min(steps.length - 1, page + (e.key === 'ArrowLeft' ? -1 : 1))));
+      }
       e.stopImmediatePropagation();
       return;
     }
     if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing ||
         e.target.closest('input,textarea,select,dialog') || e.target.isContentEditable) return;
     e.preventDefault();
-    help.showModal();
+    openGuide(true);
   }, true);
   $('#btnDemo').onclick = () => navigate(async () => {
     const root = await api.openDemo(I.getLang());
@@ -872,16 +907,43 @@ function bind() {
   api.onOpenDir(openDir);
 }
 
+function chooseLanguage() {
+  const dialog = $('#firstLanguage');
+  return new Promise(resolve => {
+    dialog.oncancel = e => e.preventDefault();
+    for (const [lang, name] of Object.entries(I.names)) {
+      const b = document.createElement('button');
+      b.lang = lang;
+      b.textContent = name;
+      b.autofocus = lang === I.getLang();
+      b.onclick = () => {
+        I.setLang(lang);
+        api.setPref('lang', lang);
+        dialog.close();
+        resolve();
+      };
+      dialog.querySelector('div').append(b);
+    }
+    dialog.showModal();
+  });
+}
+
 (async function boot() {
   applyCam();
   if (!api) return;
   const ini = await api.initial();
   I.setLang(ini.lang || (ini.prefs && ini.prefs.lang) || I.detect());
   applyTheme(ini.prefs?.theme === 'light' ? 'light' : 'dark');
+  const firstRun = window.forkline && !ini.lang && !I.supports(ini.prefs?.lang);
+  if (firstRun) {
+    $('#languageTitle').textContent = t('ui.chooseLanguage');
+    await chooseLanguage();
+  }
   if (ini.prefs && ini.prefs.sidebar === false) appEl.classList.add('sb-hidden');
   applyStatic();
   bind();
   renderRecent(ini.recent || []);
+  if (firstRun) $('#btnHelp').click();
   if (ini.dir) await openDir(ini.dir);
   if (ini.select) setTimeout(() => select(ini.select), 1400);
   if (ini.focus) setTimeout(() => focusNode(ini.focus, 1), 1500);

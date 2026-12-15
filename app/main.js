@@ -181,7 +181,8 @@ ipcMain.handle('open-project', (_e, dir) => {
   if (!demoRoots.has(root)) pushRecent(root);
   watched = startWatch(root);
   win.setTitle(`Forkline — ${path.basename(root)}`);
-  return { root, text, minutes: watched.refresh.minutes };
+  const samples = demoRoots.has(root) ? require('./demo-project').samplesFor(text) : undefined;
+  return { root, text, minutes: watched.refresh.minutes, samples };
 });
 
 ipcMain.handle('open-demo', (e, lang) => {
@@ -193,7 +194,7 @@ ipcMain.handle('open-demo', (e, lang) => {
 
 ipcMain.handle('export-mermaid', (e, root) => {
   if (e.sender !== win.webContents || !isStr(root, 4096)) return false;
-  const chart = exportMermaid(root, watched, readJSON('prefs.json', {}).lang);
+  const chart = exportMermaid(root, watched, readJSON('prefs.json', {}).lang, demoRoots.has(root));
   if (!chart) return false;
   clipboard.writeText(chart);
   return true;

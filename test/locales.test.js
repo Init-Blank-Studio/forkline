@@ -9,6 +9,34 @@ const Demo = require('../app/demo-project');
 const Store = require('../lib/store');
 const vars = s => (s.match(/\{\w+\}/g) || []).sort();
 
+test('switch demo language without rewriting notes, links or real projects', t => {
+  const home = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'forkline-tour-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const root = Demo.openDemo(home, 'zh');
+  Store.append(root, 'human', () => ({ op: 'note', target: 'S1', text: 'keep me' }));
+  const before = fs.readFileSync(Store.logPath(root), 'utf8');
+  const samples = Demo.samplesFor(before);
+  assert.equal(Demo.samplesFor(before.replace('Canvasly', 'External')), undefined);
+  for (const lang of I.languages) {
+    const graph = Demo.exportMermaid(root, { root }, lang, true);
+    assert.ok(graph.includes(samples[lang][1].title));
+    assert.match(graph, /S2 --> S3/);
+    assert.ok(Demo.exportMermaid(root, { root }, lang).includes(samples.zh[1].title));
+  }
+  assert.equal(fs.readFileSync(Store.logPath(root), 'utf8'), before);
+});
+
+test('all guide animations stay within the package budget', () => {
+  let bytes = 0;
+  for (const name of ['move', 'select', 'pan', 'connect', 'detach', 'replay']) {
+    const gif = fs.readFileSync(path.join(__dirname, '../app/renderer/guide', name + '.gif'));
+    assert.equal(gif.subarray(0, 6).toString(), 'GIF89a');
+    assert.ok(gif.includes('NETSCAPE2.0') && gif.length <= 350000);
+    bytes += gif.length;
+  }
+  assert.ok(bytes <= 1500000);
+});
+
 test('locales are normalized but demo directory arguments must be exact language codes', () => {
   assert.equal(I.normalize('de_DE.UTF-8'), 'de');
   assert.equal(I.normalize('es-MX'), 'es');

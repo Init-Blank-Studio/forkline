@@ -8,7 +8,7 @@ fs.mkdirSync(out, { recursive: true });
 const home = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'forkline-intro-'));
 app.setPath('userData', home);
 process.env.FORKLINE_HOME = home;
-process.env.FORKLINE_LANG = 'en';
+delete process.env.FORKLINE_LANG;
 process.env.FORKLINE_SHOT_DELAY = '90000';
 process.argv.splice(2, Infinity, '--screenshot=' + path.join(home, 'timeout.png'));
 let copied = '';
@@ -35,6 +35,18 @@ app.whenReady().then(async () => {
   try {
     await wait(1250);
     wc.debugger.attach();
+    assert.ok(await js("$('#firstLanguage').open && $('#firstLanguage div').children.length===8"));
+    await shot('first');
+    await click('#firstLanguage [lang=en]');
+    for (let i=0;i<6;i++) {
+      assert.ok(await js("$('#shortcuts').open && $('#tour img').naturalWidth===480"));
+      await shot('guide-'+i);
+      await click('#nextStep');
+    }
+    assert.equal(await js("$('#shortcuts').open"),false);
+    wc.reload();
+    await wait(1250);
+    assert.ok(await js("!$('#firstLanguage').open && !$('#shortcuts').open && I.getLang()==='en'"));
     assert.equal(await js("api.openDemo('../other')"), null);
     await shot('welcome-night');
     for (const lang of ['de','ja','es','fr','ko','ru','en']) {
@@ -67,6 +79,7 @@ app.whenReady().then(async () => {
     for (const lang of ['de','ja','es','fr','ko','ru','zh']) {
       await click('#btnLang');
       await click('#languageMenu [lang=' + lang + ']');
+      assert.equal(await js("st.model.nodes.get('S1').title"), require('../lib/demo').events(lang)[1].title);
       assert.ok(await js("Array.from(document.querySelectorAll('.stat, .workspaceTools, .actions')).every(e=>e.scrollWidth<=e.clientWidth+1)"), lang);
       if (lang === 'de') await shot('map-de');
     }

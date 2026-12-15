@@ -58,6 +58,7 @@ function activateTab(r) {
   leaveTab();
   const tab = tabs.get(r.root) || { name: r.root.split(/[\\/]/).pop() };
   tabs.set(r.root, tab);
+  tab.samples = r.samples;
   tab.changed = false;
   st.root = r.root;
   appEl.classList.remove('no-project');

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 — 2026-12-15
+
+- Choose a language on first launch. Reopen the six animated lessons with the book icon and press `?` for keyboard shortcuts.
+- Switch the demo language without resetting playback or handwritten notes. Mermaid exports follow the selected language.
+- Added translated getting-started guides and direct npm installation instructions.
+
 ## 1.0.0 — 2026-12-15
 
 - Choose English, Simplified Chinese, German, Japanese, Spanish, French, Korean or Russian. The desktop app remembers the selection and includes a demo in each language.

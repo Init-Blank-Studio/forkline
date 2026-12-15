@@ -8,6 +8,11 @@
 <link rel="stylesheet" href="day.css">
 </head>
 <body>
+<dialog id="firstLanguage" aria-labelledby="languageTitle">
+  <svg width="72" height="72" viewBox="0 0 512 512" aria-hidden="true"><use href="#fl-mark"/></svg>
+  <h1 id="languageTitle" data-i18n="ui.chooseLanguage"></h1>
+  <div></div>
+</dialog>
 <div id="app" class="no-project">
   <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="noise" aria-hidden="true"></div>
@@ -52,7 +57,7 @@
       <kbd>Ctrl K</kbd>
     </label>
     <div class="actions">
-      <button class="ibtn" id="btnHelp" data-i18n-title="ui.shortcuts" aria-haspopup="dialog"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.6"/><path d="M7.8 7.6a2.25 2.25 0 1 1 3.4 1.9Q10 10.2 10 11.4M10 14h.01"/></svg></button>
+      <button class="ibtn" id="btnHelp" data-i18n-title="guide.manual" aria-haspopup="dialog"><svg viewBox="0 0 20 20"><path d="M10 5Q6 2 1.8 3.6v12Q6 14 10 17q4-3 8.2-1.4v-12Q14 2 10 5v12"/></svg></button>
       <button class="ibtn" id="btnRefresh" disabled data-i18n-title="ui.refresh"><svg viewBox="0 0 20 20"><path d="M16.5 8a6.8 6.8 0 1 0-.5 5M16.5 3.5V8H12"/></svg></button>
       <button class="ibtn" id="btnTheme" data-i18n-title="ui.light">
         <svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6"/><path d="M10 1.4v2M10 16.6v2M1.4 10h2M16.6 10h2M3.9 3.9l1.4 1.4m9.4 9.4 1.4 1.4M3.9 16.1l1.4-1.4m9.4-9.4 1.4-1.4"/></svg>
@@ -78,7 +83,13 @@
     <button id="copyMermaid" data-i18n="ui.mermaid"></button>
   </div>
   <dialog id="shortcuts" aria-labelledby="keysTitle">
-    <header><h2 id="keysTitle" data-i18n="ui.shortcuts"></h2><button class="ibtn" data-i18n-title="keys.cancel" autofocus>×</button></header>
+    <header><h2 id="keysTitle" data-i18n="guide.manual"></h2><button class="ibtn" data-i18n-title="keys.cancel">×</button></header>
+    <section id="tour">
+      <img width="480" height="240" alt="">
+      <div aria-live="polite"><h3></h3><p></p></div>
+      <footer><button id="prevStep" data-i18n-title="keys.step">←</button><span></span><button id="nextStep" autofocus></button></footer>
+    </section>
+    <details><summary data-i18n="ui.shortcuts"></summary>
     <dl>
       <dt data-i18n="keys.play"></dt><dd><kbd>Space</kbd></dd>
       <dt data-i18n="keys.step"></dt><dd><kbd>← / →</kbd></dd>
@@ -93,6 +104,7 @@
       <dt data-i18n="keys.refresh"></dt><dd><kbd>F5</kbd></dd>
       <dt data-i18n="keys.cancel"></dt><dd><kbd>Esc</kbd></dd>
     </dl>
+    </details>
   </dialog>
   <dialog id="blockDialog" aria-labelledby="blockHeading">
     <form id="blockForm">
@@ -125,6 +137,7 @@
   </aside>
 
   <main id="stage">
+    <div id="mapHint" data-i18n="guide.hint"></div>
     <div id="connectHint" hidden></div>
     <div id="grid"></div>
     <div id="dayLines" aria-hidden="true"></div>

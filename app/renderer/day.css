@@ -71,6 +71,8 @@
   .map-ghost, .map-drag-hint { background: #ffffffef; box-shadow: var(--float); }
   #drawer, #blockDialog { background: #fcfdfffa; box-shadow: 0 16px 54px #21356424; }
   #blockDialog::backdrop { background: #1b27454d; }
+  #shortcuts, #exportMenu { background: white; box-shadow: 0 12px 40px #25375926; }
+  #shortcuts::backdrop { background: #21345638; }
   #blockDialog :is(input,textarea), .notein { background: #f4f6fb; }
   #connectHint { background: #edfffa; border-color: #a4d8cf; }
   .tl-fill { background: linear-gradient(90deg, #c0b3f8, #8160e4 60%, #149887); }

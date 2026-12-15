@@ -387,6 +387,26 @@ kbd { font: 10.5px var(--mono); color: var(--ink-3); padding: 2px 6px; border-ra
 @keyframes tout { to { opacity: 0; transform: translateX(20px); filter: blur(4px); } }
 
 /* ── empty / welcome ── */
+.wbtns { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+#copySetup { display: none; margin: 20px auto 0; pointer-events: auto; }
+#app.blank:not(.no-project) #copySetup:not([hidden]) { display: block; }
+#shortcuts, #exportMenu {
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line-2);
+  box-shadow: 0 18px 64px #0007; border-radius: 18px; padding: 22px 26px;
+}
+#shortcuts { width: min(440px, 90vw); max-height: 90vh; }
+#shortcuts::backdrop { background: #020410a8; backdrop-filter: blur(5px); }
+#shortcuts header { display: flex; justify-content: space-between; align-items: center; }
+#shortcuts h2 { margin: 0; font-size: 18px; }
+#shortcuts button { font-size: 20px; }
+#shortcuts dl { display: grid; grid-template-columns: 1fr auto; margin: 14px 0 0; color: var(--ink-2); }
+#shortcuts :is(dt,dd) { border-top: 1px solid var(--line); margin: 0; padding: 7px 0; }
+#shortcuts dd { text-align: right; }
+#shortcuts kbd { color: var(--ink); padding: 3px 7px; background: var(--surface-2); }
+#exportMenu { margin: 0; inset: 42px 150px auto auto; padding: 5px; border-radius: 12px; }
+#exportMenu button { display: block; text-align: left; width: 100%; min-width: 154px; padding: 9px 14px; border-radius: 8px; }
+#exportMenu button:hover:enabled { background: var(--surface-2); color: var(--violet); }
+#exportMenu button:disabled { opacity: .46; cursor: default; }
 #empty { position: absolute; inset: 0; display: grid; place-items: center; z-index: 5; opacity: 0; pointer-events: none; transition: opacity .6s; }
 #app.no-project #empty { opacity: 1; pointer-events: auto; cursor: default; }
 .welcome { width: min(560px, 90vw); text-align: center; }

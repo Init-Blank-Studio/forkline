@@ -66,6 +66,7 @@ jobs:
         run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
 
   npm:
+    if: github.ref_name != 'v0.1.8'
     name: publish to npm
     runs-on: ubuntu-latest
     needs: publish

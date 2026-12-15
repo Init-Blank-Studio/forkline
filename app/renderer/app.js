@@ -154,6 +154,7 @@ function render(opts = {}) {
   const Lo = st.layout = layout(m);
   renderDays();
   appEl.classList.toggle('blank', m.nodes.size === 0);
+  $('#copySetup').hidden = !st.live;
   const headings = M.headings(m);
   const active = new Set(M.upstream(m, headings));
   const trace = new Set(st.sel && m.nodes.has(st.sel) ? M.lineage(m, st.sel) : []);
@@ -659,7 +660,59 @@ function renderRecent(list) {
 }
 
 /* ───────────────────────── interaction ───────────────────────── */
+function bindWelcomeTools() {
+  const help = $('#shortcuts'), menu = $('#exportMenu');
+  $('#btnHelp').onclick = () => help.showModal();
+  help.querySelector('button').onclick = () => help.close();
+  help.onclick = e => {
+    const r = help.getBoundingClientRect();
+    if (e.target === help && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) help.close();
+  };
+  window.addEventListener('keydown', e => {
+    if (help.open || menu.matches(':popover-open')) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing ||
+        e.target.closest('input,textarea,select,dialog') || e.target.isContentEditable) return;
+    e.preventDefault();
+    help.showModal();
+  }, true);
+  $('#btnDemo').onclick = () => navigate(async () => {
+    const root = await api.openDemo(I.getLang());
+    if (!root) throw new Error('demo');
+    try { localStorage.removeItem(offsetsKey(root)); } catch {}
+    await openProject(root);
+    $('#btnDemo').blur();
+  });
+  $('#copySetup').onclick = async () => {
+    await api.copy(t('ui.setupPrompt'));
+    toast(esc(t('toast.copied')), 'var(--teal)');
+  };
+  $('#btnExport').popoverTargetElement = menu;
+  menu.onbeforetoggle = () => {
+    $('#copyMermaid').disabled = !st.root || !st.model?.nodes.size;
+  };
+  const failed = () => toast(esc(t('toast.exportFail')), 'var(--failed)');
+  $('#copyMermaid').onclick = async () => {
+    menu.hidePopover();
+    try {
+      if (!await api.exportMermaid(st.root)) return failed();
+      toast(esc(t('toast.mermaid')), 'var(--teal)');
+    } catch { failed(); }
+  };
+  $('#exportPng').onclick = async () => {
+    menu.hidePopover();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    try {
+      const p = await api.exportPng();
+      if (p) toast(esc(t('toast.exported', { path: p })), 'var(--teal)');
+    } catch { failed(); }
+  };
+}
+
 function bind() {
+  bindWelcomeTools();
   bindWorkspace();
   const refresh = settings => {
     if (st.root && api.refreshHistory) api.refreshHistory(st.root, settings, I.getLang())
@@ -671,7 +724,7 @@ function bind() {
   let drag = null;
   bindMapDrag();
   stage.addEventListener('pointerdown', (e) => {
-    if (e.defaultPrevented || ![0,1].includes(e.button) || e.target.closest('#timeline, #drawer, .zoomctl, #empty, #toasts, #filterChip')) return;
+    if (e.defaultPrevented || ![0,1].includes(e.button) || e.target.closest('#timeline, #drawer, .zoomctl, #empty, #blank, #toasts, #filterChip')) return;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
     drag = { x: e.clientX, y: e.clientY, cx: cam.tx, cy: cam.ty, moved: false, vx: 0, vy: 0, lx: e.clientX, ly: e.clientY, t: performance.now(), target: e.target };
@@ -751,7 +804,6 @@ function bind() {
   };
   const toggleSidebar = () => { appEl.classList.toggle('sb-hidden'); api.setPref('sidebar', !appEl.classList.contains('sb-hidden')); };
   $('#btnSidebar').onclick = toggleSidebar;
-  $('#btnExport').onclick = async () => { const p = await api.exportPng(); if (p) toast(`<span>${esc(t('toast.exported', { path: p }))}</span>`, 'var(--teal)'); };
   $('#projPath').onclick = () => st.root && api.reveal();
   $('#zIn').onclick = () => { const v = view(); zoomAt(1.25, v.w / 2, v.h / 2); };
   $('#zOut').onclick = () => { const v = view(); zoomAt(0.8, v.w / 2, v.h / 2); };

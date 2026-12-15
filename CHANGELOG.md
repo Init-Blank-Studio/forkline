@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.8 — 2026-12-15
+
+- Open a resettable demo in English or Chinese from the welcome screen. Replay a failed approach, a revived alternative and a branch merge.
+- Copy an agent setup prompt from an empty project and press `?` for keyboard shortcuts.
+- Export a PNG or copy the project's Mermaid diagram as a Markdown code block.
+
+## 0.1.7 — 2026-12-12
+
+- Monitor multiple projects in tabs with independent refresh schedules. Switch between day and night themes.
+- Create and connect blocks, drag across date markers and cycle through parallel HEADINGs with H. Detached routes keep their highlighting.
+
 ## 0.1.6 — 2026-12-12
 
 - Refresh project history with F5 or opt in to a per-project 3 or 5 minute schedule. Review each source with its own CLI and retain failed batches for retry.

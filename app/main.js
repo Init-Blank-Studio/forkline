@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const Store = require('../lib/store');
 const Model = require('../lib/model');
+const { openDemo, exportMermaid } = require('./demo-project');
+const demoRoots = new Set();
 
 const userFile = (name) => path.join(app.getPath('userData'), name);
 const SHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').split('=')[1];
@@ -175,10 +177,25 @@ ipcMain.handle('open-project', (_e, dir) => {
     root = fs.realpathSync.native(root);
     text = fs.readFileSync(Store.logPath(root), 'utf8');
   } catch (_) { return { error: 'unavailable' }; }
-  pushRecent(root);
+  if (!demoRoots.has(root)) pushRecent(root);
   watched = startWatch(root);
   win.setTitle(`Forkline — ${path.basename(root)}`);
   return { root, text, minutes: watched.refresh.minutes };
+});
+
+ipcMain.handle('open-demo', (e, lang) => {
+  if (e.sender !== win.webContents || !['en', 'zh'].includes(lang)) return null;
+  const root = openDemo(app.getPath('userData'), lang);
+  demoRoots.add(root);
+  return root;
+});
+
+ipcMain.handle('export-mermaid', (e, root) => {
+  if (e.sender !== win.webContents || !isStr(root, 4096)) return false;
+  const chart = exportMermaid(root, watched, readJSON('prefs.json', {}).lang);
+  if (!chart) return false;
+  clipboard.writeText(chart);
+  return true;
 });
 
 ipcMain.handle('close-project', (_e, root) => {

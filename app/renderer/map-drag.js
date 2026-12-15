@@ -205,7 +205,7 @@ function bindMapDrag() {
   stage.addEventListener('pointerdown', e => {
     suppressMenu = false;
     if (e.button !== 0 || e.altKey || !e.isPrimary || !st.live || !st.root || mapBusy ||
-        e.target.closest('#timeline,#drawer,.zoomctl,#empty,#toasts,#filterChip')) return;
+        e.target.closest('#timeline,#drawer,.zoomctl,#empty,#blank,#toasts,#filterChip')) return;
     const hit = e.target.closest('[data-id]');
     const id = hit?.dataset.id;
     const owner = st.model.nodes.get(id)?.decision || id;

@@ -20,28 +20,42 @@
 
 Forkline 为项目维护一份**决策谱系**：每一个分叉、每一个方案、选了哪个、搁置了哪个、哪个失败了、为什么。智能体在工作中自动写入，你在桌面应用里实时看着它生长，任何智能体都能随时接手任何一条路。
 
-## 开始使用 —— 直接交给你的智能体
+## 开始使用
 
-在 [GitHub Release](https://github.com/Init-Blank-Studio/forkline/releases/latest) 下载 **Source code (zip)**。在要建图的项目中打开 Codex，把 ZIP 文件或本地路径交给它，说「按包里的 AGENT_SETUP.md 给当前项目装好 Forkline，导入历史并打开图」。后续命令都由 Codex 执行。
+### 1. 直接交给你的 AI（最快）
 
-也可以直接把这句话发给 Claude Code、Codex、Antigravity 或 Cursor：
+在项目目录打开 Claude Code、Codex、Antigravity 或 Cursor，粘贴这一行。
 
-> 按照 https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md 为这个项目配置 Forkline
+> 请按 https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md 为当前项目配置 Forkline 并打开谱系图。
 
-智能体会自己安装命令行、给本机所有智能体注册 MCP 服务器、初始化项目、**从你以往的历史对话里导入决策**，最后打开谱系图。完成后重启各个智能体，让它们加载 MCP 工具。
+配置完成后重启智能体以加载 MCP 工具。导入历史时可以自行选择范围。
 
-<details>
-<summary>或者自己动手（四条命令）</summary>
+### 2. 下载桌面应用
+
+[下载 Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest)，选择 Windows（.exe）、macOS（.dmg，Apple 芯片或 Intel）或 Linux（.AppImage）。打开后点 **体验示例项目**，按 **空格** 回放。点一个失败方案就能看到放弃它的原因。每次从欢迎页进入都会重置示例。
+
+按 **?** 查看快捷键。点击 **导出 → 复制 Mermaid**，即可将项目图粘贴到 PR 或文档里。
+
+### 3. 自己安装
+
+安装 Node.js 18+ 和 Git 后，在项目目录执行四条命令。
 
 ```bash
 npm install -g github:Init-Blank-Studio/forkline
-forkline setup            # 为 Claude Code、Codex、Gemini CLI / Antigravity、Cursor 注册 MCP 服务器（会备份配置；--dry-run 可预览）
-cd 你的项目
-forkline init --lang zh   # 创建 .forkline/，并把协议写入 CLAUDE.md + AGENTS.md（--all 同时写 GEMINI.md）
-forkline ui               # 打开实时谱系图
+forkline setup
+forkline init --lang zh
+forkline ui
 ```
 
-然后让任意一个智能体运行 `forkline backfill` 导入历史对话。
+`forkline setup` 注册 MCP 前会备份配置，可加 `--dry-run` 预览。需要导入历史时，让智能体运行 `forkline backfill`。
+
+<details>
+<summary>把源码 ZIP 交给 Codex</summary>
+
+在 [最新版本](https://github.com/Init-Blank-Studio/forkline/releases/latest) 下载 **Source code (zip)**，在项目中打开 Codex，把 ZIP 或本地路径交给它，再发送下面这句话。
+
+> 按包里的 AGENT_SETUP.md 给当前项目装好 Forkline，导入历史并打开图。
+
 </details>
 
 之后协议会告诉智能体**什么时候**记录（提出 ≥2 个方案、做出选择、完成步骤、走进死胡同时），以及 compact 后先调用 `forkline resume`。

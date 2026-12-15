@@ -24,33 +24,54 @@ Your agent proposes three approaches. You pick one. Forty turns and two compacts
 
 Forkline keeps a **decision lineage** for the project: every fork, every option, what was chosen, what was parked, what failed and why. Agents write to it as they work. You watch it grow live in a desktop app, and any agent can pick up any road later.
 
-## Get started — hand it to your agent
+## Get started
 
-Download **Source code (zip)** from the [GitHub release](https://github.com/Init-Blank-Studio/forkline/releases/latest). Open Codex in the project you want to map, give it the ZIP or its local path, and say “Follow the enclosed AGENT_SETUP.md to install Forkline for this project, import its history and open the map.”
+### 1. Ask your agent (fastest)
 
-Alternatively, paste this to Claude Code, Codex, Antigravity or Cursor in your project:
+Open your project in Claude Code, Codex, Antigravity or Cursor and paste this line.
 
-> Set up Forkline for this project by following https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md
+> Set up Forkline for this project following https://github.com/Init-Blank-Studio/forkline/blob/main/AGENT_SETUP.md and open the map.
 
-The agent installs the CLI, registers the MCP server with every agent on your machine, initializes the project, **imports the decisions from your past conversations about it**, and opens the map. Restart your agents afterwards so they load the MCP tools.
+Restart your agent after setup to load the MCP tools. You can choose how much project history to import.
 
-<details>
-<summary>Or do it yourself (four commands)</summary>
+### 2. Try the desktop app
+
+[Download Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest) for Windows (.exe), macOS (.dmg, Apple silicon or Intel) or Linux (.AppImage). Choose **Try Demo** and press **Space** to replay the project. Open a failed option to see why it was dropped. Each demo launch resets the sample.
+
+Press **?** for shortcuts. Use **Export → Copy Mermaid** to paste the project diagram into a pull request.
+
+### 3. Install manually
+
+Run these four commands from your project folder with Node.js 18+ and Git installed.
 
 ```bash
 npm install -g github:Init-Blank-Studio/forkline
-forkline setup            # registers the MCP server with Claude Code, Codex, Gemini CLI / Antigravity and Cursor (backs up configs; --dry-run to preview)
-cd your-project
-forkline init             # creates .forkline/ and adds the protocol to CLAUDE.md + AGENTS.md (--all adds GEMINI.md)
-forkline ui               # the live map
+forkline setup
+forkline init
+forkline ui
 ```
 
-Then ask any agent to run `forkline backfill` to import past conversations.
+`forkline setup` backs up agent configs before registering MCP. Use `--dry-run` to preview. Ask an agent to run `forkline backfill` to review past conversations.
 
-Manual MCP entries, if you prefer: Claude Code `claude mcp add -s user forkline -- forkline mcp --agent claude` · Codex `[mcp_servers.forkline]` with `command = "forkline"`, `args = ["mcp", "--agent", "codex"]` · JSON clients `{ "mcpServers": { "forkline": { "command": "forkline", "args": ["mcp"] } } }`.
+<details>
+<summary>Give a source ZIP to Codex</summary>
+
+Download **Source code (zip)** from the [latest release](https://github.com/Init-Blank-Studio/forkline/releases/latest). Open Codex in your project and give it the ZIP or its local path.
+
+> Follow the enclosed AGENT_SETUP.md to install Forkline for this project, import its history and open the map.
+
 </details>
 
-From then on the protocol tells agents *when* to record (whenever they present 2+ options, choose, finish a step, or hit a dead end) and to call `forkline resume` first after a compact.
+<details>
+<summary>Manual MCP configuration</summary>
+
+- Claude Code — `claude mcp add -s user forkline -- forkline mcp --agent claude`
+- Codex — add `[mcp_servers.forkline]` with `command = "forkline"` and `args = ["mcp", "--agent", "codex"]`.
+- JSON clients — `{ "mcpServers": { "forkline": { "command": "forkline", "args": ["mcp"] } } }`
+
+</details>
+
+The project protocol tells agents when to record a decision and to call `forkline resume` after a compact.
 
 ## What you get
 

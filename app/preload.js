@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('forkline', {
   initial: () => ipcRenderer.invoke('initial'),
+  openDemo: lang => ipcRenderer.invoke('open-demo', lang),
+  exportMermaid: root => ipcRenderer.invoke('export-mermaid', root),
   openProject: (dir) => ipcRenderer.invoke('open-project', dir),
   closeProject: root => ipcRenderer.invoke('close-project', root),
   refreshHistory: (root, settings, lang) => ipcRenderer.invoke('refresh-history', root, settings, lang),

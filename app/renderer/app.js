@@ -13,7 +13,8 @@ function devApi() { // browser preview harness: reads the demo project over http
     initial: async () => ({ dir: 'demo-project', recent: [], prefs: {}, select: q.get('select'), focus: q.get('focus'), lang: q.get('lang') }),
     openProject: async () => ({ root: 'demo-project', text: await (await fetch(url, { cache: 'no-store' })).text() }),
     pickFolder: async () => null, initProject: async () => null, setPref: async () => true,
-    append: async () => ({ error: 'read-only preview' }), copy: async () => true, reveal: async () => true, exportPng: async () => null,
+    append: async () => ({ error: 'read-only preview' }), copy: async () => true, reveal: async () => true, exportPng: async () => null, exportSvg: async () => null,
+    setupInspect: async () => ({ items: [] }), setupApply: async () => ({ items: [] }),
     onLog: () => {}, onOpenDir: () => {}
   };
 }
@@ -43,11 +44,15 @@ function fmt(ts, long) {
   const s = `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
   return long ? `${d.getFullYear()}-${s}` : s;
 }
-const whyOf = (n) => n.why || (n.type === 'option' && n.status === 'parked' ? t('parked.default') : '');
+const whyOf = (n) => {
+  if (n.reasons && n.reasons.length > 1) return n.reasons.map((r) => r.why).join(' · ');
+  return n.why || (n.type === 'option' && n.status === 'parked' ? t('parked.default') : '');
+};
 
 const st = {
   root: null, events: [], cursor: 0, live: true, model: null, layout: null,
-  sel: null, query: '', hits: [], hitIdx: -1, agent: null, playing: null, lastInteract: 0
+  sel: null, editing: null, addingOpt: null, query: '', hits: [], hitIdx: -1, agent: null, statusFilter: null, playing: null, playSpeed: 900, lastInteract: 0,
+  spacePan: false, spaceDragged: false, handTool: false, minimap: true, statCycle: {}
 };
 const els = new Map();   // node id -> element
 const edges = new Map(); // edge key -> <g>
@@ -59,6 +64,7 @@ function applyTheme(theme) {
   button.dataset.i18nTitle = theme === 'light' ? 'ui.dark' : 'ui.light';
   button.title = t(button.dataset.i18nTitle);
   button.setAttribute('aria-label', button.title);
+  window.drawMinimap?.();
 }
 function applyStatic() {
   document.documentElement.lang = I.getLang() === 'zh' ? 'zh-CN' : I.getLang();
@@ -80,6 +86,11 @@ function setLang(l) {
   drawTabs();
   api.setPref('lang', l);
   for (const el of els.values()) el.firstElementChild._html = null; // force re-render of card text
+  document.querySelectorAll('.port-add').forEach((btn) => {
+    btn.title = t('ui.portHint');
+    btn.setAttribute('aria-label', btn.title);
+  });
+  window.updateMultiBar?.();
   $('#alts')._k = null; $('#tlTicks')._n = null; $('#drawerBody')._k = null;
   if (st.root) render();
   if (tabs.get(st.root)?.samples) $('#projName').textContent = st.events[0].name;
@@ -153,10 +164,12 @@ const setD = (p, d) => { p.style.d = `path("${d}")`; };
 function render(opts = {}) {
   const m = st.model = M.reduce(st.events, st.cursor);
   if (!st.live && linking) setLinkMode(false);
+  appEl.classList.toggle('not-live', !st.live);
   $('#mapHint').hidden = !st.live;
   $('#newBlock').disabled = !st.live || mapBusy;
   $('#connectBlocks').disabled = !st.live || mapBusy || m.nodes.size < 2;
   $('#undoMap').disabled = !st.live || !mapUndo.length || mapBusy;
+  $('#redoMap').disabled = !st.live || !mapRedo.length || mapBusy;
   $('#tidyMap').disabled = !st.live || !m.nodes.size || mapBusy;
   if (!st.live) mapSelection.clear();
   const Lo = st.layout = layout(m);
@@ -169,7 +182,7 @@ function render(opts = {}) {
   const q = st.query.trim().toLowerCase();
   const hitSet = new Set(q ? [...m.nodes.values()].filter((n) => matches(n, q)).map((n) => n.id) : []);
   st.hits = Lo.order.filter((id) => hitSet.has(id));
-  const isDim = (n) => (q ? !hitSet.has(n.id) : st.agent ? n.createdBy !== st.agent && n.updatedBy !== st.agent : false);
+  const isDim = (n) => (q ? !hitSet.has(n.id) : st.agent ? n.createdBy !== st.agent && n.updatedBy !== st.agent : st.statusFilter ? nodeStatus(n) !== st.statusFilter : false);
 
   const seen = new Set();
   let idx = 0;
@@ -181,7 +194,9 @@ function render(opts = {}) {
     if (fresh) {
       el = document.createElement('div');
       el.dataset.id = id;
-      el.innerHTML = n.type === 'decision' ? '<div class="bx"></div>' : '<div class="card"></div>';
+      el.innerHTML = n.type === 'decision'
+        ? '<div class="bx"></div>'
+        : `<div class="card"></div><button type="button" class="port-add" data-port="${esc(id)}" tabindex="-1" aria-label="${esc(t('ui.portHint'))}" title="${esc(t('ui.portHint'))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7"/></svg></button>`;
       el._entering = true;
       (n.type === 'decision' ? blocksEl : cardsEl).appendChild(el);
       els.set(id, el);
@@ -263,17 +278,29 @@ function render(opts = {}) {
   renderFilterChip(q);
   renderTimeline();
   if (st.sel) { if (m.nodes.has(st.sel)) renderDrawer(); else closeDrawer(); }
+  window.drawMinimap?.();
 }
 
 function renderFilterChip(q) {
   const el = $('#filterChip');
-  const label = q ? t('ui.filterSearch', { q: esc(st.query.trim()), n: st.hits.length })
-    : st.agent ? t('ui.filterAgent', { agent: `<span class="chip" style="--c:${agentColor(st.agent)}"><i></i>${esc(agentName(st.agent))}</span>` }) : '';
+  let label = '';
+  let nav = '';
+  if (q) {
+    label = t('ui.filterSearch', { q: esc(st.query.trim()), n: st.hits.length });
+    if (st.hits.length > 0) {
+      const cur = st.hitIdx >= 0 && st.hitIdx < st.hits.length ? st.hitIdx + 1 : 0;
+      nav = `<span class="hit-nav"><button type="button" class="ibtn" data-act="hit-prev" aria-label="Previous"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg></button><b>${cur ? cur + ' / ' + st.hits.length : st.hits.length}</b><button type="button" class="ibtn" data-act="hit-next" aria-label="Next"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6 4.5 9.5"/></svg></button></span>`;
+    }
+  } else if (st.agent) {
+    label = t('ui.filterAgent', { agent: `<span class="chip" style="--c:${agentColor(st.agent)}"><i></i>${esc(agentName(st.agent))}</span>` });
+  } else if (st.statusFilter) {
+    label = t('ui.filterStatus', { status: `<span class="chip" style="--c:${STATUS_COLOR[st.statusFilter] || 'var(--ink-3)'}"><i></i>${esc(L(st.statusFilter))}</span>` });
+  }
   el.hidden = !label;
-  if (label) el.innerHTML = `<span>${label}</span><button class="ibtn" data-act="clear-filter" title="${t('ui.clearFilter')}" aria-label="${t('ui.clearFilter')}">×</button>`;
+  if (label) el.innerHTML = `<span>${label}</span>${nav}<button class="ibtn" data-act="clear-filter" title="${t('ui.clearFilter')}" aria-label="${t('ui.clearFilter')}"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>`;
 }
 function clearFilter() {
-  st.agent = null; st.query = ''; $('#search').value = '';
+  st.agent = null; st.statusFilter = null; st.query = ''; st.hitIdx = -1; $('#search').value = '';
   render();
 }
 
@@ -284,24 +311,31 @@ function renderSidebar(m) {
   const alts = nodes.filter((n) => n.type === 'option' && (n.status === 'parked' || n.status === 'failed'))
     .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   $('#stats').innerHTML = [
-    ['ui.steps', count((n) => n.type === 'step')], ['ui.decisions', count((n) => n.type === 'decision')],
-    ['ui.parked', count((n) => n.status === 'parked')], ['ui.failed', count((n) => n.status === 'failed')]
-  ].map(([k, v]) => `<div class="stat"><b>${v}</b><span>${t(k)}</span></div>`).join('');
+    ['ui.steps', count((n) => n.type === 'step'), 'step'],
+    ['ui.decisions', count((n) => n.type === 'decision'), 'decision'],
+    ['ui.parked', count((n) => n.status === 'parked'), 'parked'],
+    ['ui.failed', count((n) => n.status === 'failed'), 'failed']
+  ].map(([k, v, kind]) => `<button type="button" class="stat" data-stat="${kind}" ${v ? '' : 'disabled'}><b>${v}</b><span>${t(k)}</span></button>`).join('');
   $('#altCount').textContent = alts.length;
-  const altKey = I.getLang() + alts.map((n) => n.id + n.status + n.why).join('|');
+  const altKey = I.getLang() + alts.map((n) => n.id + n.status + whyOf(n) + (n.revisit || '') + M.staleDays(n)).join('|');
   const altBox = $('#alts');
   if (altBox._k !== altKey) {
     altBox._k = altKey;
     altBox.innerHTML = alts.length ? alts.map((n, i) => {
       const d = m.nodes.get(n.decision);
-      return `<button class="alt ${n.status}" data-go="${esc(n.id)}" style="animation-delay:${i * 40}ms"><span class="ic">${n.status === 'failed' ? '✗' : esc(n.key)}</span>
-        <span class="t">${esc(n.title)}</span><span class="s">${esc(n.id)} · ${esc(d.title)}${whyOf(n) ? ' · ' + esc(whyOf(n)) : ''}</span></button>`;
+      const stale = M.staleDays(n);
+      const badge = n.revisit || stale ? `<span class="alt-tag">${stale ? esc(t('cli.staleDays', { n: stale })) : ''}${stale && n.revisit ? ' · ' : ''}${n.revisit ? esc(n.revisit) : ''}</span>` : '';
+      return `<button class="alt ${n.status}" data-go="${esc(n.id)}" style="animation-delay:${i * 40}ms"><span class="ic">${n.status === 'failed' ? '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg>' : esc(n.key)}</span>
+        <span class="t">${esc(n.title)}</span><span class="s">${esc(n.id)} · ${esc(d.title)}${whyOf(n) ? ' · ' + esc(whyOf(n)) : ''}</span>${badge}</button>`;
     }).join('') : `<div class="none">${t('ui.altsNone')}</div>`;
   }
   const agents = [...m.agents.entries()].sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...agents.map((a) => a[1]));
   $('#agents').innerHTML = agents.map(([a, n]) => `<button class="agent-row ${st.agent && st.agent !== a ? 'off' : ''}" data-agent="${esc(a)}" style="--c:${agentColor(a)}">
     <i></i><span>${esc(agentName(a))}</span><span class="bar"><i style="width:${(n / max) * 100}%;background:${agentColor(a)}"></i></span><span class="n">${n}</span></button>`).join('');
+  document.querySelectorAll('#sidebar .legend [data-status]').forEach((el) => {
+    el.classList.toggle('on', el.dataset.status === st.statusFilter);
+  });
 }
 
 /* ───────────────────────── timeline ───────────────────────── */
@@ -336,6 +370,9 @@ function renderTimeline() {
   $('#tlTime').textContent = ev ? fmt(when(ev), true) : '';
   $('#tlLive').classList.toggle('on', st.live);
   $('#tlPlay').classList.toggle('on', !!st.playing);
+  const prevBtn = $('#tlPrev'), nextBtn = $('#tlNext');
+  if (prevBtn) prevBtn.disabled = st.cursor <= 1;
+  if (nextBtn) nextBtn.disabled = st.cursor >= n;
 }
 
 function setCursor(c, { live } = {}) {
@@ -352,23 +389,28 @@ function trackIndex(clientX) {
   return { idx: Math.round(x * Math.max(0, st.events.length - 1)), x };
 }
 
+function startPlayTimer() {
+  clearInterval(st.playing);
+  st.playing = setInterval(() => {
+    if (st.cursor >= st.events.length) { clearInterval(st.playing); st.playing = null; st.live = true; renderTimeline(); return; }
+    setCursor(st.cursor + 1, { live: false });
+    const id = evTarget(st.events[st.cursor - 1]);
+    if (id) ensureVisible(id);
+  }, st.playSpeed);
+}
 function play() {
   if (st.playing) { clearInterval(st.playing); st.playing = null; renderTimeline(); return; }
   if (st.cursor >= st.events.length) st.cursor = 1;
   st.live = false;
   render();
   fit();
-  st.playing = setInterval(() => {
-    if (st.cursor >= st.events.length) { clearInterval(st.playing); st.playing = null; st.live = true; renderTimeline(); return; }
-    setCursor(st.cursor + 1, { live: false });
-    const id = evTarget(st.events[st.cursor - 1]);
-    if (id) ensureVisible(id);
-  }, 900);
+  startPlayTimer();
   renderTimeline();
 }
 
 /* ───────────────────────── drawer ───────────────────────── */
 function select(id, { focus } = {}) {
+  if (st.sel !== id) { st.editing = null; st.addingOpt = null; }
   st.sel = id;
   appEl.classList.add('drawer-open');
   $('#drawer').setAttribute('aria-hidden', 'false');
@@ -378,6 +420,8 @@ function select(id, { focus } = {}) {
 }
 function closeDrawer() {
   st.sel = null;
+  st.editing = null;
+  st.addingOpt = null;
   appEl.classList.remove('drawer-open');
   $('#drawer').setAttribute('aria-hidden', 'true');
   render();
@@ -413,53 +457,132 @@ function renderDrawer(animate) {
     actions = `<div class="btns">${['done', 'active', 'blocked', 'failed'].filter((x) => x !== n.status).map((x) => `<button class="abtn" data-act="${x}">${L(x)}</button>`).join('')}</div>`;
   }
   const writer = st.live;
+  if (!writer && st.editing) st.editing = null;
+  const editing = writer && st.editing === n.id;
   if (writer) for (const parent of M.predecessors(n)) actions += `<button class="detach-link" data-act="detach" data-parent="${esc(parent)}" title="${esc(t('ui.detachHint'))}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m8 13-2 2a3.5 3.5 0 0 0 5 5l2-2m3-7 2-2a3.5 3.5 0 0 0-5-5l-2 2M4 8l3 1M9 3l1 3m5 12 1 3m2-7 3 1"/></svg>
     <span>${esc(t('act.detach'))}</span><code>${esc(parent)} → ${esc(n.id)}</code></button>`;
 
+  const multiReasons = n.reasons && n.reasons.length > 1;
+  const whyHtml = multiReasons
+    ? `<div class="dr-sec"><h4>${t('dr.reasons')}</h4><div class="notes">${n.reasons.map((r) => `<div class="note">${chip(r.agent)}<span class="mono reason-tm">${fmt(r.ts)}</span><div>${esc(r.why)}</div></div>`).join('')}</div></div>`
+    : whyOf(n) ? `<div class="dr-sec"><h4>${t('dr.why')}</h4><div class="why">${esc(whyOf(n))}</div></div>` : '';
+  const stale = M.staleDays(n);
+  const revisitHtml = (n.revisit || stale)
+    ? `<div class="dr-sec"><div class="revisitBox">${stale ? `<b>${esc(t('dr.stale', { n: stale }))}</b>` : ''}${n.revisit ? `<span>${esc(t('dr.revisit', { text: n.revisit }))}</span>` : ''}</div></div>`
+    : '';
+  const headEditBtn = writer && !editing
+    ? `<button class="ibtn dr-edit-btn" data-act="edit-open" title="${esc(t('dr.edit'))}" aria-label="${esc(t('dr.edit'))}"><svg viewBox="0 0 20 20"><path d="M13.8 3.6a1.8 1.8 0 0 1 2.6 2.6L7.2 15.4 3.5 16.5l1.1-3.7 9.2-9.2Z"/></svg></button>`
+    : '';
+  const bodyTopHtml = editing
+    ? `<div class="dr-edit-form">
+        <label><span>${esc(t(n.type === 'decision' ? 'ui.questionTitle' : 'ui.blockTitle'))}</span><input id="editTitle" maxlength="160" value="${esc(n.title)}"></label>
+        <label><span>${esc(t(n.type === 'decision' ? 'dr.context' : 'dr.detail'))}</span><textarea id="editDetail" rows="4" maxlength="4000">${esc(n.detail || '')}</textarea></label>
+        <div class="btns"><button class="abtn primary" data-act="edit-save">${esc(t('dr.save'))}</button><button class="abtn" data-act="edit-cancel">${esc(t('ui.cancelBlock'))}</button></div>
+      </div>`
+    : `<div class="dr-title">${esc(n.title)}</div>
+       <div class="dr-meta">${chip(n.createdBy)}<span>${t('dr.created', { time: fmt(n.createdAt, true) })}</span>${n.updatedAt !== n.createdAt ? `<span>${t('dr.updated', { agent: esc(agentName(n.updatedBy)), time: fmt(n.updatedAt) })}</span>` : ''}</div>
+       ${n.sources && n.sources.length ? `<div class="dr-src">↺ ${t('dr.source')} · ${n.sources.map((x) => `<code>${esc(x)}</code>`).join(' ')}</div>` : ''}
+       ${n.detail ? `<div class="dr-sec"><h4>${t(n.type === 'decision' ? 'dr.context' : 'dr.detail')}</h4><div class="prose">${esc(n.detail)}</div></div>` : ''}`;
+
+  const addingOpt = writer && n.type === 'decision' && st.addingOpt === n.id;
+  const addOptHtml = (writer && n.type === 'decision' && n.options.length < 8)
+    ? addingOpt
+      ? `<div class="dr-edit-form dr-opt-form">
+          <label><span>${esc(t('ui.optionTitlePh'))}</span><input id="newOptTitle" maxlength="160" placeholder="${esc(t('ui.optionTitlePh'))}"></label>
+          <label><span>${esc(t('ui.optionDetailPh'))}</span><textarea id="newOptDetail" rows="2" maxlength="2000" placeholder="${esc(t('ui.optionDetailPh'))}"></textarea></label>
+          <div class="btns"><button class="abtn primary" data-act="opt-save">${esc(t('dr.save'))}</button><button class="abtn" data-act="opt-cancel">${esc(t('ui.cancelBlock'))}</button></div>
+        </div>`
+      : `<button class="abtn dr-add-opt" data-act="opt-open">${esc(t('ui.addOption'))}</button>`
+    : '';
   const html = `
     <div class="dr-head" style="--sc:${STATUS_COLOR[s]}"><span class="pill">${t('type.' + n.type)} · ${L(s)}</span><span class="sid">${esc(n.id)}</span>
-      <button class="ibtn close" data-act="close" title="${t('dr.close')}" aria-label="${t('dr.close')}"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>
-    <div class="dr-title">${esc(n.title)}</div>
-    <div class="dr-meta">${chip(n.createdBy)}<span>${t('dr.created', { time: fmt(n.createdAt, true) })}</span>${n.updatedAt !== n.createdAt ? `<span>${t('dr.updated', { agent: esc(agentName(n.updatedBy)), time: fmt(n.updatedAt) })}</span>` : ''}</div>
-    ${n.sources && n.sources.length ? `<div class="dr-src">↺ ${t('dr.source')} · ${n.sources.map((x) => `<code>${esc(x)}</code>`).join(' ')}</div>` : ''}
-    ${n.detail ? `<div class="dr-sec"><h4>${t(n.type === 'decision' ? 'dr.context' : 'dr.detail')}</h4><div class="prose">${esc(n.detail)}</div></div>` : ''}
-    ${whyOf(n) ? `<div class="dr-sec"><h4>${t('dr.why')}</h4><div class="why">${esc(whyOf(n))}</div></div>` : ''}
+      ${headEditBtn}
+      <button class="ibtn close" data-act="close" title="${t('dr.close')}" aria-label="${t('dr.close')}"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button></div>
+    ${bodyTopHtml}
+    ${whyHtml}
+    ${revisitHtml}
     ${n.refs && n.refs.length ? `<div class="dr-sec"><h4>${t('dr.refs')}</h4><div class="refs">${n.refs.map((r) => `<code>${esc(r)}</code>`).join('')}</div></div>` : ''}
-    ${n.type === 'decision' ? `<div class="dr-sec"><h4>${t('dr.options', { n: n.options.length })}</h4><div class="sibs">${n.options.map(sib).join('')}</div></div>` : ''}
+    ${n.type === 'decision' ? `<div class="dr-sec"><h4>${t('dr.options', { n: n.options.length })}</h4><div class="sibs">${n.options.map(sib).join('')}</div>${addOptHtml}</div>` : ''}
     ${dec && dec.options.length > 1 ? `<div class="dr-sec"><h4>${t('dr.siblings')}</h4><div class="sibs">${dec.options.filter((o) => o !== n.id).map(sib).join('')}</div></div>` : ''}
     <div class="dr-sec"><h4>${t('dr.handoff')}</h4><div class="copybox"><p>${esc(agentPrompt(n))}</p><button class="abtn primary" data-act="copy">${t('dr.copy')}</button></div></div>
     <div class="dr-sec"><h4>${t('dr.actions')}</h4>${actions}
       ${writer ? `<textarea class="notein" id="noteIn" placeholder="${esc(t('dr.notePh'))}"></textarea>
+      ${n.type === 'option' ? `<input class="revisitin" id="revisitIn" maxlength="300" value="${esc(n.revisit || '')}" placeholder="${esc(t('dr.revisitPh'))}">` : ''}
       <div class="btns" style="margin-top:8px"><button class="abtn" data-act="note">${t('act.note')}</button></div>` : ''}</div>
     <div class="dr-sec"><h4>${t('dr.lineage')}</h4><div class="crumbs">${M.lineage(m, n.id).map((id) => crumb(id, id === n.id)).join('')}</div></div>
     ${kids.length ? `<div class="dr-sec"><h4>${t('dr.next')}</h4><div class="crumbs">${kids.map((id) => crumb(id)).join('')}</div></div>` : ''}
     ${n.notes.length ? `<div class="dr-sec"><h4>${t('dr.notes', { n: n.notes.length })}</h4><div class="notes">${n.notes.map((x) => `<div class="note">${chip(x.agent)}<div>${esc(x.text)}</div></div>`).join('')}</div></div>` : ''}
     <div class="dr-sec"><h4>${t('dr.trace', { n: hist.length })}</h4><div class="hist">${hist.map((e) => `<button class="hev" data-seq="${e.seq}" style="--c:${agentColor(e.agent)}"><span class="tm">#${e.seq} · ${fmt(when(e), true)} · ${esc(agentName(e.agent))}${e.source ? ' · ↺ ' + esc(e.source) : ''}</span>${esc(describe(e))}</button>`).join('')}</div></div>`;
 
-  const key = I.getLang() + html;
+  const key = I.getLang() + (editing ? 'E:' : '') + (addingOpt ? 'O:' : '') + html;
   if (body._k === key) return;
   const keepNote = $('#noteIn') ? $('#noteIn').value : '';
+  const keepRevisit = $('#revisitIn') ? $('#revisitIn').value : null;
   const sameNode = body._id === n.id;
   body._k = key; body._id = n.id;
   body.innerHTML = html;
   if (sameNode && $('#noteIn')) $('#noteIn').value = keepNote;
+  if (sameNode && keepRevisit !== null && $('#revisitIn')) $('#revisitIn').value = keepRevisit;
+  if (editing) $('#editTitle')?.focus();
+  if (addingOpt) $('#newOptTitle')?.focus();
   if (sameNode && !animate) [...body.children].forEach((c) => (c.style.animation = 'none'));
   else body.scrollTop = 0;
 }
 
 async function act(name, parent) {
   if (name === 'clear-filter') return clearFilter();
+  if (name === 'hit-prev' || name === 'hit-next') {
+    if (!st.hits.length) return;
+    const len = st.hits.length;
+    st.hitIdx = name === 'hit-next'
+      ? (st.hitIdx < 0 ? 0 : (st.hitIdx + 1) % len)
+      : (st.hitIdx <= 0 ? len - 1 : st.hitIdx - 1);
+    renderFilterChip(st.query.trim().toLowerCase());
+    focusNode(st.hits[st.hitIdx]);
+    ripple(st.hits[st.hitIdx], 'var(--teal)');
+    return;
+  }
   const n = st.model && st.model.nodes.get(st.sel);
   if (!n) return;
   if (name === 'close') return closeDrawer();
   if (name === 'detach') return detachBlock(n.id, parent);
   if (name === 'copy') { await api.copy(agentPrompt(n)); return toast(`<span>${t('toast.copied')}</span>`, 'var(--teal)'); }
+  if (name === 'edit-open') { st.editing = n.id; return renderDrawer(); }
+  if (name === 'edit-cancel') { st.editing = null; return renderDrawer(); }
+  if (name === 'edit-save') {
+    const title = ($('#editTitle')?.value || '').trim();
+    const detail = ($('#editDetail')?.value || '').trim();
+    if (!title) return $('#editTitle')?.focus();
+    const root = st.root;
+    const r = await api.append({ op: 'edit', target: n.id, title, detail, root });
+    if (root !== st.root) return;
+    if (r.error) return toast(esc(r.error), 'var(--failed)');
+    st.editing = null;
+    return renderDrawer();
+  }
+  if (name === 'opt-open') { st.addingOpt = n.id; return renderDrawer(); }
+  if (name === 'opt-cancel') { st.addingOpt = null; return renderDrawer(); }
+  if (name === 'opt-save') {
+    const title = ($('#newOptTitle')?.value || '').trim();
+    const detail = ($('#newOptDetail')?.value || '').trim();
+    if (!title) return $('#newOptTitle')?.focus();
+    const root = st.root;
+    const r = await api.append({ op: 'option', id: n.id, title, detail, root });
+    if (root !== st.root) return;
+    if (r.error) return toast(esc(r.error), 'var(--failed)');
+    st.addingOpt = null;
+    if (r.text) onLog(r.text);
+    const createdId = r.ev ? r.ev.id + '.' + r.ev.key : null;
+    if (createdId) ripple(createdId, 'var(--teal)');
+    return;
+  }
   const text = ($('#noteIn') && $('#noteIn').value.trim()) || '';
+  const revisit = ($('#revisitIn') && $('#revisitIn').value.trim()) || '';
   let body;
   if (name === 'note') { if (!text) return $('#noteIn').focus(); body = { op: 'note', target: n.id, text }; }
   else if (name === 'choose') body = { op: 'choose', target: n.id, why: text };
-  else body = { op: 'status', target: n.id, status: name, why: text };
+  else { body = { op: 'status', target: n.id, status: name, why: text }; if (revisit && (name === 'parked' || name === 'failed')) body.revisit = revisit; }
   const root = st.root;
   const r = await api.append({ ...body, root });
   if (root !== st.root) return;
@@ -477,6 +600,7 @@ function applyCam() {
   grid.style.backgroundPosition = `${cam.x}px ${cam.y}px`;
   $('#zLabel').textContent = Math.round(cam.k * 100) + '%';
   world.classList.toggle('far', cam.k < 0.56);
+  window.drawMinimap?.();
 }
 function animateCam() {
   if (cam.raf) return;
@@ -520,6 +644,7 @@ function returnToCurrent() {
   setLinkMode(false);
   st.query = $('#search').value = '';
   st.agent = null;
+  st.statusFilter = null;
   st.lastInteract = Date.now();
   setCursor(st.events.length, { live: true });
   const tips = M.headings(st.model);
@@ -588,9 +713,10 @@ function load(root, text, viewState) {
   st.live = viewState?.live ?? true;
   st.cursor = st.live ? st.events.length : Math.min(st.events.length, viewState.cursor);
   st.sel = viewState?.sel || null; st.agent = viewState?.agent || null;
+  st.statusFilter = viewState?.statusFilter || null;
   st.query = $('#search').value = viewState?.query || '';
   st.hitIdx = -1;
-  if (viewState) mapUndo = viewState.undo;
+  if (viewState) { mapUndo = viewState.undo || []; mapRedo = viewState.redo || []; }
   appEl.classList.remove('no-project', 'drawer-open');
   appEl.classList.toggle('drawer-open', !!st.sel);
   $('#drawer').setAttribute('aria-hidden', String(!st.sel));
@@ -731,14 +857,75 @@ function bindWelcomeTools() {
   };
   $('#btnExport').popoverTargetElement = menu;
   menu.onbeforetoggle = () => {
-    $('#copyMermaid').disabled = !st.root || !st.model?.nodes.size;
+    const empty = !st.root || !st.model?.nodes.size;
+    $('#copyMermaid').disabled = empty;
+    $('#exportSvg').disabled = empty;
+    menu.style.right = (innerWidth - $('#btnExport').getBoundingClientRect().right) + 'px';
   };
   const failed = () => toast(esc(t('toast.exportFail')), 'var(--failed)');
+  function buildExportSvg() {
+    if (!st.model || !st.layout || !st.model.nodes.size) return null;
+    const light = document.documentElement.dataset.theme === 'light';
+    const b = st.layout.bounds, pad = 48;
+    const vw = Math.ceil(b.w + pad * 2), vh = Math.ceil(b.h + pad * 2 + 28);
+    const ox = -b.x + pad, oy = -b.y + pad;
+    const pal = light
+      ? { bg: '#f4f6fb', blockFill: 'rgba(98,67,198,.055)', blockStroke: 'rgba(98,67,198,.28)', card: '#ffffff', stroke: 'rgba(30,45,80,.14)', ink: '#141a2b', ink2: '#4f5870', ink3: '#7c859e', edge: 'rgba(70,88,130,.35)', chosen: '#355ec7', done: '#087758', active: '#6740cc', parked: '#c08214', failed: '#be354a', rejected: '#8c94a6', blocked: '#c25e1e', proposed: '#828ca1' }
+      : { bg: '#07080c', blockFill: 'rgba(157,140,255,.06)', blockStroke: 'rgba(157,140,255,.28)', card: '#12151f', stroke: 'rgba(255,255,255,.11)', ink: '#f2f3f7', ink2: '#a4abbe', ink3: '#6f778c', edge: 'rgba(180,192,225,.28)', chosen: '#8ea6ff', done: '#5fd6a8', active: '#a48cff', parked: '#efb75e', failed: '#ff6f7d', rejected: '#525868', blocked: '#ff9f5a', proposed: '#6f778c' };
+    const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+    const headings = M.headings(st.model);
+    const activeSet = new Set(M.upstream(st.model, headings));
+    const out = [`<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" font-family="system-ui,-apple-system,Segoe UI,sans-serif">`,
+      `<rect width="${vw}" height="${vh}" fill="${pal.bg}"/>`];
+    for (const e of st.layout.edges) {
+      const sh = { ...e, x1: e.x1 + ox, y1: e.y1 + oy, x2: e.x2 + ox, y2: e.y2 + oy };
+      const from = st.model.nodes.get(e.from), to = st.model.nodes.get(e.to);
+      const on = activeSet.has(e.from) && activeSet.has(e.to);
+      const failed = (from?.type === 'option' && from.status === 'failed') || (to?.type === 'step' && to.status === 'failed');
+      const dead = from?.type === 'option' && from.status === 'rejected';
+      if (on) out.push(`<path d="${edgePath(sh)}" fill="none" stroke="${pal.active}" stroke-width="2.2"/>`);
+      else if (failed) out.push(`<path d="${edgePath(sh)}" fill="none" stroke="${pal.failed}" stroke-width="1.5" stroke-dasharray="4 5" opacity="0.72"/>`);
+      else if (dead) out.push(`<path d="${edgePath(sh)}" fill="none" stroke="${pal.edge}" stroke-width="1.3" stroke-dasharray="3 5" opacity="0.6"/>`);
+      else out.push(`<path d="${edgePath(sh)}" fill="none" stroke="${pal.edge}" stroke-width="1.6"/>`);
+    }
+    for (const id of st.layout.order) {
+      const n = st.model.nodes.get(id), p = st.layout.pos.get(id);
+      if (!n || !p || n.type !== 'decision') continue;
+      const x = p.x + ox, y = p.y + oy, sc = pal[n.status] || pal.active;
+      out.push(`<rect x="${x}" y="${y}" width="${p.w}" height="${p.h}" rx="14" fill="${pal.blockFill}" stroke="${pal.blockStroke}" stroke-width="1.2"/>`);
+      out.push(`<text x="${x + 16}" y="${y + 28}" font-size="13" font-weight="600" fill="${pal.ink}">${esc(n.id)}  ${esc(clip(n.title, 46))}</text>`);
+      if (n.detail) out.push(`<text x="${x + 16}" y="${y + 46}" font-size="11" fill="${pal.ink3}">${esc(clip(n.detail, 76))}</text>`);
+      out.push(`<text x="${x + p.w - 16}" y="${y + 28}" text-anchor="end" font-size="11" fill="${sc}">${esc(L(n.status))}</text>`);
+    }
+    for (const id of st.layout.order) {
+      const n = st.model.nodes.get(id), p = st.layout.pos.get(id);
+      if (!n || !p || n.type === 'decision') continue;
+      const x = p.x + ox, y = p.y + oy, sc = pal[n.status] || pal.proposed;
+      out.push(`<rect x="${x}" y="${y}" width="${p.w}" height="${p.h}" rx="12" fill="${pal.card}" stroke="${n.status === 'chosen' ? sc : pal.stroke}" stroke-width="${n.status === 'chosen' ? 1.8 : 1}"/>`);
+      out.push(`<circle cx="${x + 16}" cy="${y + 20}" r="4" fill="${sc}"/>`);
+      out.push(`<text x="${x + 26}" y="${y + 24}" font-size="11" font-weight="600" fill="${pal.ink3}">${esc(n.id)}</text>`);
+      out.push(`<text x="${x + 14}" y="${y + 50}" font-size="13.5" font-weight="600" fill="${pal.ink}">${esc(clip(n.title, 26))}</text>`);
+      if (n.detail) out.push(`<text x="${x + 14}" y="${y + 72}" font-size="11.5" fill="${pal.ink2}">${esc(clip(n.detail, 34))}</text>`);
+      out.push(`<text x="${x + 14}" y="${y + p.h - 14}" font-size="10.5" fill="${sc}">${esc(L(n.status))}</text>`);
+    }
+    const name = st.model.meta.name || st.root.split(/[\\/]/).pop();
+    out.push(`<text x="${vw - pad}" y="${vh - 16}" text-anchor="end" font-size="11" fill="${pal.ink3}">Forkline · ${esc(name)}</text></svg>`);
+    return out.join('\n');
+  }
   $('#copyMermaid').onclick = async () => {
     menu.hidePopover();
     try {
       if (!await api.exportMermaid(st.root)) return failed();
       toast(esc(t('toast.mermaid')), 'var(--teal)');
+    } catch { failed(); }
+  };
+  $('#exportSvg').onclick = async () => {
+    menu.hidePopover();
+    try {
+      const svg = buildExportSvg();
+      if (!svg) return failed();
+      const p = await api.exportSvg(svg);
+      if (p) toast(esc(t('toast.exported', { path: p })), 'var(--teal)');
     } catch { failed(); }
   };
   $('#exportPng').onclick = async () => {
@@ -751,9 +938,110 @@ function bindWelcomeTools() {
   };
 }
 
+function bindConnectAgents() {
+  const dlg = $('#connectDialog'), listEl = $('#agentList'), applyBtn = $('#applyConnect'), restartEl = $('#connectRestart');
+  const LABELS = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI / Antigravity', antigravity: 'Antigravity', cursor: 'Cursor' };
+  let latest = [];
+  function paintBadge(items) {
+    const btn = $('#btnConnect');
+    const connected = items.filter((x) => x.status === 'ok').length;
+    const ready = items.filter((x) => x.status === 'added' || x.status === 'updated').length;
+    btn.classList.toggle('connected', connected > 0 && ready === 0);
+    btn.classList.toggle('ready', ready > 0);
+    const total = connected + ready;
+    btn.title = total ? `${t('connect.title')} (${connected}/${total})` : t('connect.title');
+    btn.setAttribute('aria-label', btn.title);
+  }
+  function updateApplyBtn() {
+    const checked = listEl.querySelectorAll('input[type=checkbox]:checked').length;
+    applyBtn.disabled = checked === 0;
+  }
+  function renderList(items) {
+    latest = items;
+    paintBadge(items);
+    if (!items.length) { listEl.innerHTML = `<div class="cn-empty">${esc(t('connect.none'))}</div>`; applyBtn.disabled = true; return; }
+    listEl.innerHTML = items.map((it) => {
+      const canSelect = it.status === 'added' || it.status === 'updated';
+      const isOk = it.status === 'ok';
+      const isConnected = isOk || it.status === 'updated';
+      const statusCls = isOk ? 'ok' : canSelect ? 'ready' : it.status === 'manual' ? 'warn' : 'muted';
+      const statusText = t('connect.st.' + (['ok', 'added', 'updated', 'missing', 'manual', 'removed', 'error'].includes(it.status) ? it.status : 'error'));
+      const check = canSelect ? `<label class="cn-chk"><input type="checkbox" value="${esc(it.name)}" checked><span></span></label>` : '';
+      const disconnect = isConnected ? `<button type="button" class="abtn cn-disc" data-disc="${esc(it.name)}">${esc(t('connect.disconnect'))}</button>` : '';
+      const manual = it.status === 'manual' && it.note ? `<div class="cn-manual"><code title="${esc(it.note)}">${esc(it.note)}</code><button type="button" class="abtn" data-copy-cmd="${esc(it.note)}">${esc(t('dr.copy'))}</button></div>` : '';
+      const errNote = it.status === 'error' && it.note ? `<div class="cn-err">${esc(it.note)}</div>` : '';
+      return `<div class="agentCard ${statusCls}" style="--c:${agentColor(it.name)}">
+        <div class="cn-row">
+          ${check}
+          <i class="cn-dot"></i>
+          <div class="cn-info">
+            <div class="cn-top"><b>${esc(LABELS[it.name] || agentName(it.name))}</b><span class="cn-pill ${statusCls}">${esc(statusText)}</span></div>
+            <div class="cn-path">${esc(it.status === 'missing' ? t('connect.notFound') : it.file)}</div>
+          </div>
+          ${disconnect}
+        </div>
+        ${manual}${errNote}
+      </div>`;
+    }).join('');
+    updateApplyBtn();
+  }
+  async function scan(keepRestart, fast = false) {
+    if (!api.setupInspect) return;
+    if (!keepRestart) restartEl.hidden = true;
+    const res = await api.setupInspect({ fast });
+    if (res && Array.isArray(res.items)) renderList(res.items);
+  }
+  async function openModal() {
+    restartEl.hidden = true;
+    listEl.innerHTML = `<div class="cn-empty">${esc(t('connect.scanning'))}</div>`;
+    applyBtn.disabled = true;
+    dlg.showModal();
+    await scan(false);
+  }
+  $('#btnConnect').onclick = openModal;
+  $('#btnConnect2').onclick = openModal;
+  $('#closeConnect').onclick = () => dlg.close();
+  $('#cancelConnect').onclick = () => dlg.close();
+  $('#rescanAgents').onclick = () => scan(false);
+  dlg.onclick = (e) => {
+    const r = dlg.getBoundingClientRect();
+    if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close();
+  };
+  listEl.addEventListener('change', updateApplyBtn);
+  listEl.addEventListener('click', async (e) => {
+    const disc = e.target.closest('[data-disc]');
+    if (disc) {
+      disc.disabled = true;
+      await api.setupApply({ agents: [disc.dataset.disc], remove: true });
+      await scan(true);
+      restartEl.hidden = false;
+      toast(esc(t('connect.disconnected')), 'var(--parked)');
+      return;
+    }
+    const cp = e.target.closest('[data-copy-cmd]');
+    if (cp) { await api.copy(cp.dataset.copyCmd); toast(esc(t('toast.copied')), 'var(--teal)'); }
+  });
+  applyBtn.onclick = async () => {
+    const agents = [...listEl.querySelectorAll('input[type=checkbox]:checked')].map((i) => i.value);
+    if (!agents.length) return;
+    applyBtn.disabled = true;
+    try {
+      const r = await api.setupApply({ agents, remove: false });
+      await scan(true);
+      if (r && Array.isArray(r.items) && r.items.some((x) => x.status === 'added' || x.status === 'updated')) {
+        restartEl.hidden = false;
+        toast(esc(t('connect.done')), 'var(--teal)');
+      }
+    } finally { updateApplyBtn(); }
+  };
+  return { scan };
+}
+
 function bind() {
   bindWelcomeTools();
   bindWorkspace();
+  const connectCtl = bindConnectAgents();
+  window.bindCanvasUX?.({ openConnect: () => $('#btnConnect').click(), refresh: (s) => refresh(s) });
   const refresh = settings => {
     if (st.root && api.refreshHistory) api.refreshHistory(st.root, settings, I.getLang())
       .catch(() => toast(esc(t('refresh.failed')), 'var(--failed)'));
@@ -764,16 +1052,16 @@ function bind() {
   let drag = null;
   bindMapDrag();
   stage.addEventListener('pointerdown', (e) => {
-    if (e.defaultPrevented || ![0,1].includes(e.button) || e.target.closest('#timeline, #drawer, .zoomctl, #empty, #blank, #toasts, #filterChip')) return;
+    if (e.defaultPrevented || ![0,1].includes(e.button) || e.target.closest('#timeline, #drawer, .zoomctl, #empty, #blank, #toasts, #filterChip, #minimapWrap, #multiBar')) return;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
-    drag = { x: e.clientX, y: e.clientY, cx: cam.tx, cy: cam.ty, moved: false, vx: 0, vy: 0, lx: e.clientX, ly: e.clientY, t: performance.now(), target: e.target };
+    drag = { x: e.clientX, y: e.clientY, cx: cam.tx, cy: cam.ty, moved: false, vx: 0, vy: 0, lx: e.clientX, ly: e.clientY, t: performance.now(), target: e.target, viaSpace: st.spacePan || st.handTool };
     stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) > 4) { drag.moved = true; stage.classList.add('panning'); }
+    if (!drag.moved && Math.hypot(dx, dy) > 4) { drag.moved = true; stage.classList.add('panning'); if (drag.viaSpace) st.spaceDragged = true; }
     if (drag.moved) {
       const now = performance.now(), dt = Math.max(1, now - drag.t);
       drag.vx = (e.clientX - drag.lx) / dt; drag.vy = (e.clientY - drag.ly) / dt;
@@ -798,6 +1086,19 @@ function bind() {
   };
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', () => { drag = null; stage.classList.remove('panning'); });
+  stage.addEventListener('dblclick', (e) => {
+    if (!st.root) return;
+    const under = document.elementsFromPoint(e.clientX, e.clientY);
+    if (under.some(el => el.closest('#timeline,#drawer,.zoomctl,#empty,#blank,#toasts,#filterChip,#minimapWrap,#multiBar,.port-add'))) return;
+    const hit = under.map(el => el.closest('[data-id]')).find(Boolean);
+    if (hit && st.live && st.model?.nodes.has(hit.dataset.id)) {
+      select(hit.dataset.id);
+      st.editing = hit.dataset.id;
+      renderDrawer();
+    } else if (!hit) {
+      fit();
+    }
+  });
   stage.addEventListener('wheel', (e) => {
     if (e.target.closest('#drawer')) return;
     e.preventDefault();
@@ -816,7 +1117,37 @@ function bind() {
     c.style.setProperty('--my', ((e.clientY - r.top) / r.height) * 100 + '%');
   });
 
+  let hoveredNode = null;
+  const setHoverEdges = (id) => {
+    if (hoveredNode === id) return;
+    hoveredNode = id;
+    for (const g of edges.values()) {
+      const rel = id && (g.dataset.from === id || g.dataset.to === id);
+      g.classList.toggle('hover-rel', !!rel);
+    }
+  };
+  const onHoverIn = (e) => { const n = e.target.closest('[data-id]'); if (n) setHoverEdges(n.dataset.id); };
+  const onHoverOut = (e) => { if (!e.relatedTarget || !e.relatedTarget.closest('[data-id]')) setHoverEdges(null); };
+  cardsEl.addEventListener('pointerover', onHoverIn);
+  cardsEl.addEventListener('pointerout', onHoverOut);
+  blocksEl.addEventListener('pointerover', onHoverIn);
+  blocksEl.addEventListener('pointerout', onHoverOut);
+
   document.addEventListener('click', (e) => {
+    const statBtn = e.target.closest('[data-stat]');
+    if (statBtn && st.model) {
+      const kind = statBtn.dataset.stat;
+      const matches = [...st.model.nodes.values()].filter((n) =>
+        kind === 'step' ? n.type === 'step' : kind === 'decision' ? n.type === 'decision' : n.status === kind
+      ).map((n) => n.id);
+      if (matches.length) {
+        const idx = (st.statCycle[kind] || 0) % matches.length;
+        st.statCycle[kind] = idx + 1;
+        select(matches[idx], { focus: true });
+        ripple(matches[idx], 'var(--teal)');
+      }
+      return;
+    }
     const go = e.target.closest('[data-go]');
     if (go) return select(go.dataset.go, { focus: true });
     const a = e.target.closest('[data-act]');
@@ -825,6 +1156,8 @@ function bind() {
     if (seq) { const i = st.events.findIndex((x) => x.seq === +seq.dataset.seq); if (i >= 0) setCursor(i + 1); return; }
     const ag = e.target.closest('[data-agent]');
     if (ag) { st.agent = st.agent === ag.dataset.agent ? null : ag.dataset.agent; return render(); }
+    const lg = e.target.closest('#sidebar .legend [data-status]');
+    if (lg && st.root) { st.statusFilter = st.statusFilter === lg.dataset.status ? null : lg.dataset.status; return render(); }
     const rec = e.target.closest('[data-dir]');
     if (rec) return openDir(rec.dataset.dir);
   });
@@ -854,12 +1187,39 @@ function bind() {
     toast(`<span>${t('toast.inited')}</span>`, 'var(--teal)');
   };
   const toggleSidebar = () => { appEl.classList.toggle('sb-hidden'); api.setPref('sidebar', !appEl.classList.contains('sb-hidden')); };
+  const toggleMinimap = () => {
+    st.minimap = !st.minimap;
+    $('#btnMinimap')?.setAttribute('aria-pressed', String(st.minimap));
+    api.setPref('minimap', st.minimap);
+    window.drawMinimap?.();
+  };
   $('#btnSidebar').onclick = toggleSidebar;
+  $('#btnMinimap')?.addEventListener('click', toggleMinimap);
   $('#projPath').onclick = () => st.root && api.reveal();
+  const resetZoom = () => { const v = view(); zoomAt(1 / cam.tk, v.w / 2, v.h / 2); };
   $('#zIn').onclick = () => { const v = view(); zoomAt(1.25, v.w / 2, v.h / 2); };
   $('#zOut').onclick = () => { const v = view(); zoomAt(0.8, v.w / 2, v.h / 2); };
+  $('#zLabel').onclick = resetZoom;
   $('#zFit').onclick = () => fit();
   $('#zHead').onclick = returnToCurrent;
+  const toolPanBtn = $('#toolPan');
+  if (toolPanBtn) toolPanBtn.onclick = () => {
+    st.handTool = !st.handTool;
+    stage.classList.toggle('hand-pan', st.handTool);
+    toolPanBtn.setAttribute('aria-pressed', String(st.handTool));
+  };
+  $('#blankNew')?.addEventListener('click', () => window.openCreateDialog?.('step', null));
+  $('#blankConnect')?.addEventListener('click', () => $('#btnConnect').click());
+  $('#tlPrev')?.addEventListener('click', () => { if (st.playing) play(); setCursor(st.cursor - 1); });
+  $('#tlNext')?.addEventListener('click', () => { if (st.playing) play(); setCursor(st.cursor + 1); });
+  const speeds = [{ ms: 900, lbl: '1×' }, { ms: 450, lbl: '2×' }, { ms: 1600, lbl: '0.5×' }];
+  let speedIdx = 0;
+  $('#tlSpeed')?.addEventListener('click', (e) => {
+    speedIdx = (speedIdx + 1) % speeds.length;
+    st.playSpeed = speeds[speedIdx].ms;
+    e.currentTarget.textContent = speeds[speedIdx].lbl;
+    if (st.playing) startPlayTimer();
+  });
   $('#tlPlay').onclick = play;
   $('#tlLive').onclick = () => setCursor(st.events.length, { live: true });
 
@@ -884,27 +1244,62 @@ function bind() {
   });
 
   window.addEventListener('keydown', (e) => {
+    if (st.editing && e.target.closest('#drawer')) {
+      if (e.key === 'Escape') { e.preventDefault(); st.editing = null; renderDrawer(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); act('edit-save'); return; }
+      return;
+    }
+    if (st.addingOpt && e.target.closest('#drawer')) {
+      if (e.key === 'Escape') { e.preventDefault(); st.addingOpt = null; renderDrawer(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); act('opt-save'); return; }
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); search.focus(); search.select(); return; }
     if (e.target.matches('input, textarea') || !st.root || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (k === 'F5') { e.preventDefault(); refresh(false); return; }
-    if (k === 'Escape') { if (st.sel) closeDrawer(); else if (st.query || st.agent) clearFilter(); }
+    if (k === 'Escape') {
+      if (st.handTool) { st.handTool = false; stage.classList.remove('hand-pan'); $('#toolPan')?.setAttribute('aria-pressed', 'false'); }
+      else if (st.sel) closeDrawer();
+      else if (st.query || st.agent || st.statusFilter) clearFilter();
+    }
     else if (k === 'a' || k === 'A') $('#tidyMap').click();
     else if (k === 'f' || k === 'F') fit();
     else if (k === 'h' || k === 'H') returnToCurrent();
     else if (k === 'b' || k === 'B') toggleSidebar();
+    else if (k === 'm' || k === 'M') toggleMinimap();
     else if (k === 'l' || k === 'L') setCursor(st.events.length, { live: true });
-    else if (k === ' ') { if (e.target.closest('button')) return; e.preventDefault(); play(); }
+    else if (k === ' ') {
+      if (e.target.closest('button')) return;
+      e.preventDefault();
+      if (!e.repeat) { st.spacePan = true; st.spaceDragged = false; stage.classList.add('space-pan'); }
+    }
     else if (k === 'ArrowLeft') setCursor(st.cursor - 1);
     else if (k === 'ArrowRight') setCursor(st.cursor + 1);
     else if (k === '=' || k === '+') $('#zIn').click();
     else if (k === '-') $('#zOut').click();
+    else if (k === '0') resetZoom();
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === ' ' && st.spacePan) {
+      const dragged = st.spaceDragged;
+      st.spacePan = false;
+      st.spaceDragged = false;
+      stage.classList.remove('space-pan');
+      if (!dragged) play();
+    }
+  });
+  window.addEventListener('blur', () => {
+    st.spacePan = false;
+    st.spaceDragged = false;
+    stage.classList.remove('space-pan');
   });
 
   let rz = null;
   window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => st.root && fit(), 120); });
   api.onLog(tabLog);
   api.onOpenDir(openDir);
+  if (!api._preview) setTimeout(() => connectCtl.scan(false, true).catch(() => {}), 300);
 }
 
 function chooseLanguage() {
@@ -932,6 +1327,7 @@ function chooseLanguage() {
   applyCam();
   if (!api) return;
   const ini = await api.initial();
+  if (ini.platform) document.documentElement.dataset.platform = ini.platform;
   I.setLang(ini.lang || (ini.prefs && ini.prefs.lang) || I.detect());
   applyTheme(ini.prefs?.theme === 'light' ? 'light' : 'dark');
   const firstRun = window.forkline && !ini.lang && !I.supports(ini.prefs?.lang);
@@ -940,6 +1336,15 @@ function chooseLanguage() {
     await chooseLanguage();
   }
   if (ini.prefs && ini.prefs.sidebar === false) appEl.classList.add('sb-hidden');
+  if (ini.prefs && ini.prefs.minimap === false) st.minimap = false;
+  $('#btnMinimap')?.setAttribute('aria-pressed', String(st.minimap));
+  if (!ini.offscreen) {
+    const syncPause = () => appEl.classList.toggle('paused', document.hidden || !document.hasFocus());
+    document.addEventListener('visibilitychange', syncPause);
+    window.addEventListener('blur', syncPause);
+    window.addEventListener('focus', syncPause);
+    syncPause();
+  }
   applyStatic();
   bind();
   renderRecent(ini.recent || []);

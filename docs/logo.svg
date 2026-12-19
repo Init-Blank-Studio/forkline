@@ -1,29 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Forkline">
   <title>Forkline</title>
   <defs>
-    <linearGradient id="fl-v1" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#b2a3ff"/>
-      <stop offset="100%" stop-color="#8570f5"/>
+    <linearGradient id="fl-grad" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="216" y2="216">
+      <stop offset="0%" stop-color="#f4f1ff"/>
+      <stop offset="45%" stop-color="#c3b8ff"/>
+      <stop offset="100%" stop-color="#7fe8d4"/>
     </linearGradient>
-    <linearGradient id="fl-v2" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#6b54e0"/>
-      <stop offset="100%" stop-color="#4a38a8"/>
-    </linearGradient>
-    <linearGradient id="fl-b1" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#edf2ff"/>
-      <stop offset="100%" stop-color="#8ea6ff"/>
-    </linearGradient>
-    <linearGradient id="fl-b2" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#7390ff"/>
-      <stop offset="100%" stop-color="#4361e0"/>
-    </linearGradient>
+    <mask id="fl-cut-up" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+      <rect width="256" height="256" fill="white"/>
+      <rect x="106" y="89" width="56" height="38" fill="black"/>
+    </mask>
+    <mask id="fl-cut-lo" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+      <rect width="256" height="256" fill="white"/>
+      <path d="M 111,174 L 145,82" fill="none" stroke="black" stroke-width="38" stroke-linecap="butt"/>
+    </mask>
   </defs>
-  <g>
-    <polygon points="84,268 232,120 232,198 162,268" fill="url(#fl-v1)"/>
-    <polygon points="84,268 162,268 232,338 232,416" fill="url(#fl-v2)"/>
-    <polygon points="428,244 280,96 280,174 350,244" fill="url(#fl-b1)"/>
-    <polygon points="428,244 350,244 280,314 280,392" fill="url(#fl-b2)"/>
-    <polygon points="256,214 294,256 256,298 218,256" fill="#5fe0c8"/>
-    <polygon points="256,214 294,256 256,298" fill="#35c7ae"/>
-  </g>
+  <path d="M 88,148 C 64,148 48,158 42,176 C 36,196 46,214 68,214 C 86,214 102,198 111,174 L 145,82 C 154,58 170,42 188,42 C 210,42 220,60 214,80 C 208,98 190,108 164,108"
+        fill="none" stroke="url(#fl-grad)" stroke-width="22" stroke-linecap="butt" stroke-linejoin="round"
+        mask="url(#fl-cut-up)"/>
+  <path d="M 84,108 H 168"
+        fill="none" stroke="url(#fl-grad)" stroke-width="22" stroke-linecap="butt"/>
+  <path d="M 84,148 H 172"
+        fill="none" stroke="url(#fl-grad)" stroke-width="22" stroke-linecap="butt"
+        mask="url(#fl-cut-lo)"/>
 </svg>

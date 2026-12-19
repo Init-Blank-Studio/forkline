@@ -193,3 +193,34 @@ test('history is found when the project is reached through a symlink / junction'
   fs.writeFileSync(path.join(dir, 'linked01.jsonl'), jsonl([cu('2026-11-18T09:00:00Z', 'Pick a queue: A. Redis B. SQS', link)]));
   assert.match(run('backfill', '--status'), /1 of 1 matching conversations/);
 });
+
+test('setup with electron mode writes ELECTRON_RUN_AS_NODE=1 and removes cleanly', () => {
+  const { home } = sandbox();
+  const prevHome = process.env.FORKLINE_HOME;
+  const prevNoCli = process.env.FORKLINE_SETUP_NO_CLI;
+  process.env.FORKLINE_HOME = home;
+  process.env.FORKLINE_SETUP_NO_CLI = '1';
+  try {
+    fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.cursor'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.codex', 'config.toml'), 'model = "gpt-5"\n');
+    const Setup = require('../lib/setup');
+    const r1 = Setup.run({ electron: true });
+    assert.equal(r1.find(x => x.name === 'codex').status, 'added');
+    assert.equal(r1.find(x => x.name === 'cursor').status, 'added');
+    const toml = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
+    assert.match(toml, /\[mcp_servers\.forkline\.env\]/);
+    assert.match(toml, /ELECTRON_RUN_AS_NODE = "1"/);
+    const cur = JSON.parse(fs.readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf8'));
+    assert.equal(cur.mcpServers.forkline.env.ELECTRON_RUN_AS_NODE, '1');
+    const r2 = Setup.run({ electron: true });
+    assert.equal(r2.find(x => x.name === 'codex').status, 'ok');
+    assert.equal(r2.find(x => x.name === 'cursor').status, 'ok');
+    Setup.run({ electron: true, remove: true });
+    assert.doesNotMatch(fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8'), /ELECTRON_RUN_AS_NODE|forkline/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf8')).mcpServers.forkline, undefined);
+  } finally {
+    if (prevHome === undefined) delete process.env.FORKLINE_HOME; else process.env.FORKLINE_HOME = prevHome;
+    if (prevNoCli === undefined) delete process.env.FORKLINE_SETUP_NO_CLI; else process.env.FORKLINE_SETUP_NO_CLI = prevNoCli;
+  }
+});

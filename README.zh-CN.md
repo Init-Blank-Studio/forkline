@@ -71,7 +71,8 @@ forkline ui
 - **时间旅行**——只追加的事件日志。拖动时间轴到任意时刻，或按 <kbd>空格</kbd> 回放整个项目。
 - **实时、多智能体**——Claude、Codex、Antigravity 和你可以同时写入（加锁，不会损坏），新事件以作者的颜色动画出现。
 - **代码锚点**——用 `--ref` 把文件或 commit 绑定到决策上，回到老路线时直接定位代码现场。
-- **分享**——在桌面应用里复制 Mermaid，或运行 `forkline export --md`，把流程图贴进 PR、Issue 或 README。也可以导出当前视图的 PNG。
+- **分享**——在桌面应用里复制 Mermaid，或运行 `forkline export --md`，把流程图贴进 PR、Issue 或 README。支持导出当前视图 PNG 和跟随深/浅色主题的矢量 SVG（保留主线高亮与失败/否决虚线）。
+- **零终端连接智能体**——在桌面端点击「连接智能体」，无需命令行即可为 Claude Code、Codex、Gemini CLI、Antigravity 和 Cursor 一键注册或断开 MCP（修改前自动生成 `*.forkline-backup` 备份）。
 - **原生支持 Git**——`.forkline/events.jsonl` 是可提交的纯文本。`init` 会配置 git 的 `merge=union`，两个分支各自追加事件也不会冲突。
 - **八种语言**——英语、简体中文、德语、日语、西班牙语、法语、韩语、俄语。顶栏可切换界面语言，每种语言都有对应的示例项目。命令行可用 `forkline show --lang de` 指定语言，项目笔记保留原文。
 
@@ -101,11 +102,15 @@ forkline export --md               # Mermaid
 
 | 按键 | 作用 | | 按键 | 作用 |
 |---|---|---|---|---|
-| 滚轮 / Alt 加左键或中键拖动 | 缩放 / 平移 | | <kbd>空格</kbd> | 回放历史 |
-| 空白处左键拖动 | 框选后拖动任意选中块，整组移动 | | <kbd>A</kbd> | 一键整理全图 |
-| <kbd>F</kbd> | 适应窗口 | | <kbd>←</kbd> <kbd>→</kbd> | 逐个事件前进后退 |
+| 滚轮 / 空格+拖动 / Alt 或中键拖动 | 缩放 / 平移 | | <kbd>空格</kbd> | 回放历史 |
+| 空白处左键拖动 | 框选后整组移动或一键对齐 | | <kbd>A</kbd> | 一键整理全图 |
+| <kbd>F</kbd> / <kbd>0</kbd> | 适应窗口 / 重置缩放到 100% | | <kbd>←</kbd> <kbd>→</kbd> | 逐个事件前进后退 |
 | <kbd>H</kbd> | 轮流定位各个 HEADING | | <kbd>L</kbd> | 回到实时 |
-| <kbd>Ctrl</kbd> <kbd>K</kbd> | 搜索 | | <kbd>B</kbd> | 显示/隐藏侧栏 |
+| <kbd>Ctrl/Cmd</kbd> <kbd>K</kbd> | 命令面板与搜索 | | <kbd>B</kbd> / <kbd>M</kbd> | 显示/隐藏侧栏 / 小地图 |
+| <kbd>Ctrl/Cmd</kbd> <kbd>Z</kbd> | 撤销图编辑 | | <kbd>Ctrl/Cmd</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> | 重做图编辑 |
+| 右键节点 / 画布 | 快捷菜单 | | 双击卡片 / 空白 | 原地编辑 / 适应窗口 |
+
+悬停任意步骤或方案卡片会在底部出现 `+` 连接端口（单击新建后续步骤，`Shift+单击` 新建决策，拖拽可直接连线到其他节点）。搁置或标记失败时支持 `--revisit "<重访条件>"`，超过 14 天未动的搁置方案会自动提示核实前提。
 
 移动和整理只修改本机布局，按 Ctrl/Cmd+Z 撤销。按 Esc 取消框选。
 

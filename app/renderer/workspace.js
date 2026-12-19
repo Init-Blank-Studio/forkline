@@ -9,8 +9,8 @@ function rememberTab() {
   const tab = tabs.get(st.root);
   if (!tab) return;
   tab.view = {
-    x: cam.tx, y: cam.ty, k: cam.tk, undo: mapUndo, live: st.live, cursor: st.cursor,
-    query: st.query, agent: st.agent, sel: st.sel, note: $('#noteIn')?.value || ''
+    x: cam.tx, y: cam.ty, k: cam.tk, undo: mapUndo, redo: mapRedo, live: st.live, cursor: st.cursor,
+    query: st.query, agent: st.agent, statusFilter: st.statusFilter, sel: st.sel, note: $('#noteIn')?.value || ''
   };
 }
 
@@ -23,7 +23,7 @@ function drawTabs() {
     const active = root === st.root && !appEl.classList.contains('no-project');
     item.className = 'projectTab' + (active ? ' current' : '') + (tab.changed ? ' changed' : '');
     item.title = root;
-    item.innerHTML = '<button class="tabName"><span></span></button><button class="tabClose">×</button>';
+    item.innerHTML = '<button class="tabName"><span></span></button><button class="tabClose"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>';
     const other = [...tabs.values()].some(x => x !== tab && x.name === tab.name);
     item.querySelector('span').textContent = other ? root.split(/[\\/]/).slice(-2).join('/') : tab.name;
     const name = item.querySelector('.tabName'), close = item.querySelector('.tabClose');
@@ -78,7 +78,8 @@ async function closeTab(root) {
   st.root = st.sel = st.model = st.layout = null;
   st.events = []; st.cursor = 0; st.live = true; st.agent = null;
   st.query = $('#search').value = $('#projName').textContent = '';
-  mapUndo = []; mapSelection.clear();
+  st.statusFilter = null;
+  mapUndo = []; mapRedo = []; mapSelection.clear();
   clearCanvas();
   $('#btnRefresh').disabled = true;
   appEl.classList.remove('drawer-open', 'blank');
@@ -134,21 +135,88 @@ function bindWorkspace() {
     if (hit && st.live && !mapBusy) connectClick(hit.dataset.id);
     else setLinkMode(false);
   }, true);
-  const dialog = $('#blockDialog'), form = $('#blockForm'), title = $('#blockTitle');
-  $('#newBlock').onclick = () => {
+  const dialog = $('#blockDialog'), form = $('#blockForm'), title = $('#blockTitle'), optList = $('#optList'), decisionOpts = $('#decisionOpts'), afterBadge = $('#blockAfterBadge');
+  let createMode = 'step';
+  let createAfter = null;
+  function updateAfterBadge() {
+    if (createAfter && st.model?.nodes.has(createAfter)) {
+      afterBadge.hidden = false;
+      afterBadge.innerHTML = `<span>${esc(t('ui.afterNode', { id: createAfter }))}</span><button type="button" class="ibtn" id="clearAfterBtn" title="${esc(t('ui.clearFilter'))}" aria-label="${esc(t('ui.clearFilter'))}"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>`;
+      $('#clearAfterBtn').onclick = () => { createAfter = null; updateAfterBadge(); };
+    } else {
+      createAfter = null;
+      afterBadge.hidden = true;
+      afterBadge.replaceChildren();
+    }
+  }
+  function renumberOpts() {
+    const rows = [...optList.children];
+    rows.forEach((row, i) => {
+      row.querySelector('.optKey').textContent = String.fromCharCode(65 + i);
+      row.querySelector('.optDel').disabled = rows.length <= 2;
+    });
+    $('#addOptBtn').disabled = rows.length >= 8;
+  }
+  function addOptRow(tVal = '', dVal = '') {
+    if (optList.children.length >= 8) return;
+    const row = document.createElement('div');
+    row.className = 'optRow';
+    row.innerHTML = `<span class="optKey">A</span><div class="optFields"><input class="optTitle" maxlength="160" placeholder="${esc(t('ui.optionTitlePh'))}"><input class="optDetail" maxlength="2000" placeholder="${esc(t('ui.optionDetailPh'))}"></div><button type="button" class="ibtn optDel" title="${esc(t('ui.removeOption'))}" aria-label="${esc(t('ui.removeOption'))}"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>`;
+    row.querySelector('.optTitle').value = tVal;
+    row.querySelector('.optDetail').value = dVal;
+    row.querySelector('.optDel').onclick = () => { if (optList.children.length > 2) { row.remove(); renumberOpts(); } };
+    optList.appendChild(row);
+    renumberOpts();
+  }
+  function setCreateMode(mode) {
+    createMode = mode;
+    dialog.querySelectorAll('.modeTab').forEach(b => {
+      const on = b.dataset.mode === mode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    const isDec = mode === 'decide';
+    decisionOpts.hidden = !isDec;
+    $('#blockTitleLbl').textContent = t(isDec ? 'ui.questionTitle' : 'ui.blockTitle');
+    $('#blockDetailLbl').textContent = t(isDec ? 'ui.questionContext' : 'ui.blockDetail');
+    if (isDec && optList.children.length < 2) { optList.replaceChildren(); addOptRow(); addOptRow(); }
+    optList.querySelectorAll('.optTitle').forEach(inp => { inp.required = isDec; });
+  }
+  dialog.querySelectorAll('.modeTab').forEach(b => { b.onclick = () => { setCreateMode(b.dataset.mode); title.focus(); }; });
+  $('#addOptBtn').onclick = () => { addOptRow(); optList.lastElementChild?.querySelector('.optTitle')?.focus(); };
+  window.openCreateDialog = (mode = 'step', afterId = null) => {
     setLinkMode(false);
     form.reset();
+    optList.replaceChildren();
+    createAfter = afterId || null;
+    setCreateMode(mode);
+    updateAfterBadge();
     dialog.showModal();
     title.focus();
   };
+  $('#newBlock').onclick = () => window.openCreateDialog('step', null);
   $('#cancelBlock').onclick = () => dialog.close();
   form.onsubmit = async e => {
     e.preventDefault();
     const root = st.root, submit = form.querySelector('[type=submit]');
     if (submit.disabled || !root || !st.live || !title.value.trim()) return title.focus();
+    let payload;
+    if (createMode === 'decide') {
+      const options = [...optList.children].map(row => ({
+        title: row.querySelector('.optTitle').value.trim(),
+        detail: row.querySelector('.optDetail').value.trim()
+      })).filter(o => o.title);
+      if (options.length < 2) {
+        const empty = [...optList.querySelectorAll('.optTitle')].find(i => !i.value.trim());
+        return empty?.focus();
+      }
+      payload = { root, op: 'decide', title: title.value, context: $('#blockDetail').value, options, after: createAfter };
+    } else {
+      payload = { root, op: 'step', title: title.value, detail: $('#blockDetail').value, after: createAfter };
+    }
     submit.disabled = true;
     try {
-      const result = await api.append({ root, op: 'step', title: title.value, detail: $('#blockDetail').value });
+      const result = await api.append(payload);
       if (root !== st.root) return;
       if (result.error) { dialog.close(); return toast(esc(result.error), 'var(--failed)'); }
       dialog.close();
@@ -162,7 +230,9 @@ function bindWorkspace() {
     } finally { submit.disabled = false; }
   };
   window.addEventListener('keydown', e => {
-    if (dialog.open) { e.stopImmediatePropagation(); return; }
+    if (dialog.open || $('#connectDialog')?.open) { e.stopImmediatePropagation(); return; }
+    const ctx = $('#ctxMenu');
+    if (ctx && !ctx.hidden && e.key === 'Escape') { e.stopImmediatePropagation(); window.hideCtxMenu?.(); return; }
     if (linking && e.key === 'Escape') { e.stopImmediatePropagation(); setLinkMode(false); return; }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && tabs.size > 1) {
       e.preventDefault();

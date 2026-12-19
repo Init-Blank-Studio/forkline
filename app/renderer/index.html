@@ -9,7 +9,7 @@
 </head>
 <body>
 <dialog id="firstLanguage" aria-labelledby="languageTitle">
-  <svg width="72" height="72" viewBox="0 0 512 512" aria-hidden="true"><use href="#fl-mark"/></svg>
+  <svg width="72" height="72" viewBox="0 0 256 256" aria-hidden="true"><use href="#fl-mark"/></svg>
   <h1 id="languageTitle" data-i18n="ui.chooseLanguage"></h1>
   <div></div>
 </dialog>
@@ -19,35 +19,37 @@
 
   <header id="topbar">
     <div class="brand">
-      <svg class="mark" aria-hidden="true" viewBox="0 0 512 512">
+      <svg class="wordmark" aria-label="Forkline" role="img" viewBox="0 0 733 256">
         <defs>
-          <linearGradient id="fl-v1" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#b2a3ff"/>
-            <stop offset="100%" stop-color="#8570f5"/>
+          <linearGradient id="fl-grad" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="216" y2="216">
+            <stop offset="0%" style="stop-color:var(--logo-1,#f4f1ff)"/>
+            <stop offset="45%" style="stop-color:var(--logo-2,#c3b8ff)"/>
+            <stop offset="100%" style="stop-color:var(--logo-3,#7fe8d4)"/>
           </linearGradient>
-          <linearGradient id="fl-v2" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#6b54e0"/>
-            <stop offset="100%" stop-color="#4a38a8"/>
-          </linearGradient>
-          <linearGradient id="fl-b1" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#edf2ff"/>
-            <stop offset="100%" stop-color="#8ea6ff"/>
-          </linearGradient>
-          <linearGradient id="fl-b2" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#7390ff"/>
-            <stop offset="100%" stop-color="#4361e0"/>
-          </linearGradient>
+          <mask id="fl-cut-sm" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+            <rect width="256" height="256" fill="white"/>
+            <path d="M 114,166 L 130,126" fill="none" stroke="black" stroke-width="38" stroke-linecap="butt"/>
+          </mask>
+          <mask id="fl-cut-up" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+            <rect width="256" height="256" fill="white"/>
+            <rect x="106" y="89" width="56" height="38" fill="black"/>
+          </mask>
+          <mask id="fl-cut-lo" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+            <rect width="256" height="256" fill="white"/>
+            <path d="M 111,174 L 145,82" fill="none" stroke="black" stroke-width="38" stroke-linecap="butt"/>
+          </mask>
+          <g id="fl-mark">
+            <path d="M 88,148 C 64,148 48,158 42,176 C 36,196 46,214 68,214 C 86,214 102,198 111,174 L 145,82 C 154,58 170,42 188,42 C 210,42 220,60 214,80 C 208,98 190,108 164,108" fill="none" stroke="url(#fl-grad)" stroke-width="22" stroke-linecap="butt" stroke-linejoin="round" mask="url(#fl-cut-up)"/>
+            <path d="M 84,108 H 168" fill="none" stroke="url(#fl-grad)" stroke-width="22" stroke-linecap="butt"/>
+            <path d="M 84,148 H 172" fill="none" stroke="url(#fl-grad)" stroke-width="22" stroke-linecap="butt" mask="url(#fl-cut-lo)"/>
+          </g>
         </defs>
-        <g id="fl-mark">
-          <polygon points="84,268 232,120 232,198 162,268" fill="url(#fl-v1)"/>
-          <polygon points="84,268 162,268 232,338 232,416" fill="url(#fl-v2)"/>
-          <polygon points="428,244 280,96 280,174 350,244" fill="url(#fl-b1)"/>
-          <polygon points="428,244 350,244 280,314 280,392" fill="url(#fl-b2)"/>
-          <polygon points="256,214 294,256 256,298 218,256" fill="#5fe0c8"/>
-          <polygon points="256,214 294,256 256,298" fill="#35c7ae"/>
+        <g id="fl-mark-sm" transform="translate(8, 0)">
+          <path d="M 88,148 C 64,148 48,158 42,176 C 36,196 46,214 68,214 C 86,214 102,198 111,174 L 145,82 C 154,58 170,42 188,42 C 210,42 220,60 214,80 C 208,98 190,108 164,108 H 84" fill="none" stroke="url(#fl-grad)" stroke-width="22" stroke-linecap="butt" stroke-linejoin="round"/>
+          <path d="M 84,148 H 172" fill="none" stroke="url(#fl-grad)" stroke-width="22" stroke-linecap="butt" mask="url(#fl-cut-sm)"/>
         </g>
+        <text class="wm-text" x="216" y="186" font-size="162" font-weight="600">o<tspan dx="-1">r</tspan><tspan dx="-5">k</tspan><tspan dx="1.5">l</tspan><tspan dx="3">i</tspan><tspan dx="2">n</tspan><tspan dx="-1">e</tspan></text>
       </svg>
-      <span class="word">Forkline</span>
       <span class="sep">/</span>
       <span id="projName" class="proj" data-i18n="ui.noProject"></span>
     </div>
@@ -56,18 +58,20 @@
       <input id="search" data-i18n-ph="ui.search" spellcheck="false" aria-label="Search">
       <kbd>Ctrl K</kbd>
     </label>
+    <div id="cmdPalette" class="cmdPalette" hidden role="listbox"></div>
     <div class="actions">
-      <button class="ibtn" id="btnHelp" data-i18n-title="guide.manual" aria-haspopup="dialog"><svg viewBox="0 0 20 20"><path d="M10 5Q6 2 1.8 3.6v12Q6 14 10 17q4-3 8.2-1.4v-12Q14 2 10 5v12"/></svg></button>
-      <button class="ibtn" id="btnRefresh" disabled data-i18n-title="ui.refresh"><svg viewBox="0 0 20 20"><path d="M16.5 8a6.8 6.8 0 1 0-.5 5M16.5 3.5V8H12"/></svg></button>
+      <button class="ibtn" id="btnConnect" data-i18n-title="connect.title" aria-haspopup="dialog"><svg viewBox="0 0 20 20"><path d="M7.5 2.8v4M12.5 2.8v4M5.2 6.8h9.6v2.6a4.8 4.8 0 0 1-9.6 0V6.8ZM10 14.2v3"/></svg></button>
+      <button class="ibtn" id="btnHelp" data-i18n-title="guide.manual" aria-haspopup="dialog"><svg viewBox="0 0 20 20"><path d="M10 5.4Q6.5 3.2 2.8 4.4v10.8Q6.5 13.8 10 16q3.5-2.2 7.2-.8V4.4Q13.5 3.2 10 5.4V16"/></svg></button>
+      <button class="ibtn" id="btnRefresh" disabled data-i18n-title="ui.refresh"><svg viewBox="0 0 20 20"><path d="M16 8.2a6.2 6.2 0 1 0-.6 4.6M16 4v4.2h-4.2"/></svg></button>
       <button class="ibtn" id="btnTheme" data-i18n-title="ui.light">
-        <svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6"/><path d="M10 1.4v2M10 16.6v2M1.4 10h2M16.6 10h2M3.9 3.9l1.4 1.4m9.4 9.4 1.4 1.4M3.9 16.1l1.4-1.4m9.4-9.4 1.4-1.4"/></svg>
-        <svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M17.3 12.2A7.6 7.6 0 0 1 7.8 2.7a7.6 7.6 0 1 0 9.5 9.5Z"/></svg>
+        <svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4m7.8 7.8 1.4 1.4M4.7 15.3l1.4-1.4m7.8-7.8 1.4-1.4"/></svg>
+        <svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.6 12A6.9 6.9 0 0 1 8 3.4a6.9 6.9 0 1 0 8.6 8.6Z"/></svg>
       </button>
       <button class="ibtn txt" id="btnLang" data-i18n-title="ui.lang" popovertarget="languageMenu"></button>
       <div id="languageMenu" popover></div>
       <button class="ibtn" id="btnSidebar" data-i18n-title="ui.sidebar"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M8 4v12"/></svg></button>
-      <button class="ibtn" id="btnOpen" data-i18n-title="ui.open"><svg viewBox="0 0 20 20"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h3l1.5 1.5h6.5A1.5 1.5 0 0 1 17 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z"/></svg></button>
-      <button class="ibtn" id="btnExport" data-i18n-title="ui.export"><svg viewBox="0 0 20 20"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 14v1.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V14"/></svg></button>
+      <button class="ibtn" id="btnOpen" data-i18n-title="ui.open"><svg viewBox="0 0 20 20"><path d="M3 6A1.5 1.5 0 0 1 4.5 4.5h3.1l1.4 1.5h6.5A1.5 1.5 0 0 1 17 7.5V14a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14Z"/></svg></button>
+      <button class="ibtn" id="btnExport" data-i18n-title="ui.export"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5m0 0-3.2-3.2M10 12l3.2-3.2M4 13.5V15a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 16 15v-1.5"/></svg></button>
     </div>
   </header>
   <nav id="workspace">
@@ -80,14 +84,15 @@
   </nav>
   <div id="exportMenu" popover>
     <button id="exportPng" data-i18n="ui.png"></button>
+    <button id="exportSvg" data-i18n="ui.svg"></button>
     <button id="copyMermaid" data-i18n="ui.mermaid"></button>
   </div>
   <dialog id="shortcuts" aria-labelledby="keysTitle">
-    <header><h2 id="keysTitle" data-i18n="guide.manual"></h2><button class="ibtn" data-i18n-title="keys.cancel">×</button></header>
+    <header><h2 id="keysTitle" data-i18n="guide.manual"></h2><button class="ibtn" data-i18n-title="keys.cancel"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button></header>
     <section id="tour">
       <img width="480" height="240" alt="">
       <div aria-live="polite"><h3></h3><p></p></div>
-      <footer><button id="prevStep" data-i18n-title="keys.step">←</button><span></span><button id="nextStep" autofocus></button></footer>
+      <footer><button id="prevStep" data-i18n-title="keys.step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg></button><span></span><button id="nextStep" autofocus></button></footer>
     </section>
     <details><summary data-i18n="ui.shortcuts"></summary>
     <dl>
@@ -99,20 +104,54 @@
       <dt data-i18n="keys.live"></dt><dd><kbd>L</kbd></dd>
       <dt data-i18n="keys.search"></dt><dd><kbd>Ctrl/Cmd + K</kbd></dd>
       <dt data-i18n="keys.sidebar"></dt><dd><kbd>B</kbd></dd>
+      <dt data-i18n="keys.minimap"></dt><dd><kbd>M</kbd></dd>
       <dt data-i18n="keys.undo"></dt><dd><kbd>Ctrl/Cmd + Z</kbd></dd>
+      <dt data-i18n="keys.redo"></dt><dd><kbd>Ctrl/Cmd + Shift + Z</kbd></dd>
       <dt data-i18n="keys.tab"></dt><dd><kbd>Ctrl + Tab</kbd></dd>
       <dt data-i18n="keys.refresh"></dt><dd><kbd>F5</kbd></dd>
+      <dt data-i18n="keys.pan"></dt><dd><kbd>Space + Drag</kbd></dd>
+      <dt data-i18n="keys.contextMenu"></dt><dd><kbd>Right-click</kbd></dd>
       <dt data-i18n="keys.cancel"></dt><dd><kbd>Esc</kbd></dd>
     </dl>
     </details>
   </dialog>
   <dialog id="blockDialog" aria-labelledby="blockHeading">
     <form id="blockForm">
-      <h3 id="blockHeading" data-i18n="ui.newBlock"></h3>
-      <label><span data-i18n="ui.blockTitle"></span><input id="blockTitle" required maxlength="160" autofocus></label>
-      <label><span data-i18n="ui.blockDetail"></span><textarea rows="4" id="blockDetail" maxlength="4000"></textarea></label>
+      <div class="blockHead">
+        <h3 id="blockHeading" data-i18n="ui.newBlock"></h3>
+        <div class="modeTabs" role="tablist">
+          <button type="button" class="modeTab on" data-mode="step" role="tab" aria-selected="true" data-i18n="type.step"></button>
+          <button type="button" class="modeTab" data-mode="decide" role="tab" aria-selected="false" data-i18n="type.decision"></button>
+        </div>
+      </div>
+      <div id="blockAfterBadge" class="afterBadge" hidden></div>
+      <label><span id="blockTitleLbl" data-i18n="ui.blockTitle"></span><input id="blockTitle" required maxlength="160" autofocus></label>
+      <label><span id="blockDetailLbl" data-i18n="ui.blockDetail"></span><textarea rows="3" id="blockDetail" maxlength="4000"></textarea></label>
+      <div id="decisionOpts" hidden>
+        <div class="optHead"><span data-i18n="ui.optionsLabel"></span><button type="button" class="abtn" id="addOptBtn" data-i18n="ui.addOption"></button></div>
+        <div id="optList"></div>
+      </div>
       <div class="blockActions"><button type="button" class="pbtn ghost" id="cancelBlock" data-i18n="ui.cancelBlock"></button><button type="submit" class="pbtn" data-i18n="ui.createBlock"></button></div>
     </form>
+  </dialog>
+  <dialog id="connectDialog" aria-labelledby="connectTitle">
+    <header class="cn-head">
+      <div>
+        <h2 id="connectTitle" data-i18n="connect.title"></h2>
+        <p class="cn-sub" data-i18n="connect.subtitle"></p>
+      </div>
+      <button class="ibtn" id="closeConnect" data-i18n-title="dr.close"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>
+    </header>
+    <div id="agentList" class="cn-list"></div>
+    <div id="connectRestart" class="cn-restart" hidden data-i18n="connect.restart"></div>
+    <div class="cn-trust"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 4 5v4.6c0 3.7 2.5 6.8 6 7.9 3.5-1.1 6-4.2 6-7.9V5l-6-2.5Z"/><path d="m7.3 10.2 1.8 1.8 3.6-3.8"/></svg><span data-i18n="connect.backupNote"></span></div>
+    <footer class="cn-foot">
+      <button type="button" class="abtn" id="rescanAgents" data-i18n="connect.rescan"></button>
+      <div class="cn-foot-r">
+        <button type="button" class="pbtn ghost" id="cancelConnect" data-i18n="ui.cancelBlock"></button>
+        <button type="button" class="pbtn" id="applyConnect" data-i18n="connect.apply"></button>
+      </div>
+    </footer>
   </dialog>
 
   <aside id="sidebar">
@@ -130,9 +169,9 @@
       <div class="agents" id="agents"></div>
     </section>
     <section class="sb-sec legend">
-      <span><i class="lg chosen"></i><b data-i18n="ui.legend.chosen"></b></span><span><i class="lg parked"></i><b data-i18n="ui.legend.parked"></b></span>
-      <span><i class="lg failed"></i><b data-i18n="ui.legend.failed"></b></span><span><i class="lg rejected"></i><b data-i18n="ui.legend.rejected"></b></span>
-      <span><i class="lg done"></i><b data-i18n="ui.legend.done"></b></span><span><i class="lg active"></i><b data-i18n="ui.legend.active"></b></span>
+      <span data-status="chosen"><i class="lg chosen"></i><b data-i18n="ui.legend.chosen"></b></span><span data-status="parked"><i class="lg parked"></i><b data-i18n="ui.legend.parked"></b></span>
+      <span data-status="failed"><i class="lg failed"></i><b data-i18n="ui.legend.failed"></b></span><span data-status="rejected"><i class="lg rejected"></i><b data-i18n="ui.legend.rejected"></b></span>
+      <span data-status="done"><i class="lg done"></i><b data-i18n="ui.legend.done"></b></span><span data-status="active"><i class="lg active"></i><b data-i18n="ui.legend.active"></b></span>
     </section>
   </aside>
 
@@ -146,15 +185,17 @@
       <svg id="edges" overflow="visible"><g id="edgeLayer"></g><g id="chainPreview"></g></svg>
       <div id="cards"></div>
     </div>
+    <svg id="snapGuides" aria-hidden="true"></svg>
 
     <div id="empty">
       <div class="welcome">
-        <div class="glyph"><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#fl-mark"/></svg></div>
+        <div class="glyph"><svg viewBox="0 0 256 256" aria-hidden="true"><use href="#fl-mark"/></svg></div>
         <h1 data-i18n="ui.welcomeTitle"></h1>
         <p data-i18n-html="ui.welcomeBody"></p>
         <div class="wbtns">
           <button class="pbtn" id="btnOpen2" data-i18n="ui.openFolder"></button>
           <button class="pbtn ghost" id="btnDemo" data-i18n="ui.demo"></button>
+          <button class="pbtn ghost" id="btnConnect2" data-i18n="connect.title"></button>
         </div>
         <div class="recent" id="recent"></div>
         <div class="initbox" id="initBox" hidden>
@@ -166,30 +207,43 @@
 
     <div id="filterChip" hidden></div>
 
-    <div id="blank"><b data-i18n="ui.blankTitle"></b><span data-i18n-html="ui.blankBody"></span><button class="pbtn" id="copySetup" data-i18n="ui.copySetup"></button></div>
+    <div id="blank"><b data-i18n="ui.blankTitle"></b><span data-i18n-html="ui.blankBody"></span><div class="blank-acts"><button class="pbtn" id="blankNew" data-i18n="ui.newBlock"></button><button class="pbtn ghost" id="blankConnect" data-i18n="connect.title"></button><button class="pbtn ghost" id="copySetup" data-i18n="ui.copySetup"></button></div></div>
 
     <div class="zoomctl">
-      <button class="ibtn" id="tidyMap" data-i18n-title="ui.tidyMap"><svg viewBox="0 0 20 20"><rect x="7" y="2" width="6" height="4" rx="1"/><path d="M10 6v4M4 14v-4h12v4"/><rect x="1" y="14" width="6" height="4" rx="1"/><rect x="13" y="14" width="6" height="4" rx="1"/></svg></button>
-      <button class="ibtn" id="undoMap" disabled data-i18n-title="ui.undoMap">↶</button>
-      <button class="ibtn" id="zOut" data-i18n-title="ui.zoomOut">−</button>
-      <span id="zLabel">100%</span>
-      <button class="ibtn" id="zIn" data-i18n-title="ui.zoomIn">+</button>
+      <button class="ibtn" id="toolPan" aria-pressed="false" data-i18n-title="ui.panTool"><svg viewBox="0 0 20 20"><path d="M9.1 10.2V4.7a1.1 1.1 0 1 1 2.2 0v4.6m0-5a1.1 1.1 0 1 1 2.2 0v5m0-4a1.1 1.1 0 1 1 2.2 0v5.8c0 3-1.8 5.2-4.6 5.2-2.4 0-4-1.3-5-3.4l-1-2a1.1 1.1 0 1 1 1.9-1l2.1 1.6"/></svg></button>
+      <button class="ibtn" id="tidyMap" data-i18n-title="ui.tidyMap"><svg viewBox="0 0 20 20"><rect x="7.5" y="3.5" width="5" height="3.5" rx="1"/><path d="M10 7v3M4.5 13v-3h11v3"/><rect x="2.2" y="13" width="4.6" height="3.5" rx="1"/><rect x="13.2" y="13" width="4.6" height="3.5" rx="1"/></svg></button>
+      <button class="ibtn" id="undoMap" disabled data-i18n-title="ui.undoMap"><svg viewBox="0 0 20 20"><path d="M5.2 8.2h6.6a3.5 3.5 0 1 1 0 7H9.2M7.6 5.4 4.8 8.2l2.8 2.8"/></svg></button>
+      <button class="ibtn" id="redoMap" disabled data-i18n-title="ui.redoMap"><svg viewBox="0 0 20 20"><path d="M14.8 8.2H8.2a3.5 3.5 0 1 0 0 7h2.6M12.4 5.4l2.8 2.8-2.8 2.8"/></svg></button>
+      <button class="ibtn" id="zOut" data-i18n-title="ui.zoomOut"><svg viewBox="0 0 20 20"><path d="M5.5 10h9"/></svg></button>
+      <button class="ibtn" id="zLabel" data-i18n-title="ui.zoomReset">100%</button>
+      <button class="ibtn" id="zIn" data-i18n-title="ui.zoomIn"><svg viewBox="0 0 20 20"><path d="M5.5 10h9M10 5.5v9"/></svg></button>
       <button class="ibtn" id="zFit" data-i18n-title="ui.fit"><svg viewBox="0 0 20 20"><path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4"/></svg></button>
+      <button class="ibtn" id="btnMinimap" aria-pressed="true" data-i18n-title="ui.minimap"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><rect x="10.5" y="9.5" width="5" height="4.5" rx="1"/></svg></button>
       <button class="ibtn" id="zHead" data-i18n-title="ui.head"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><circle cx="10" cy="10" r="7" opacity=".5"/></svg><span data-i18n="ui.current"></span></button>
     </div>
 
     <section id="timeline">
-      <button class="ibtn play" id="tlPlay" data-i18n-title="ui.play"><svg viewBox="0 0 20 20"><path class="pl" d="M7 5l8 5-8 5z"/><path class="pa" d="M7 5v10M13 5v10"/></svg></button>
+      <div class="tl-ctl">
+        <button class="ibtn tl-step" id="tlPrev" data-i18n-title="ui.prevEvent"><svg viewBox="0 0 20 20"><path d="M12.5 5 7.5 10l5 5"/></svg></button>
+        <button class="ibtn play" id="tlPlay" data-i18n-title="ui.play"><svg viewBox="0 0 20 20"><path class="pl" d="M7 5l8 5-8 5z"/><path class="pa" d="M7 5v10M13 5v10"/></svg></button>
+        <button class="ibtn tl-step" id="tlNext" data-i18n-title="ui.nextEvent"><svg viewBox="0 0 20 20"><path d="M7.5 5l5 5-5 5"/></svg></button>
+      </div>
       <div class="tl-body">
         <div class="tl-label"><span id="tlText">—</span><span id="tlTime" class="mono"></span></div>
         <div class="tl-track" id="tlTrack"><div class="tl-fill" id="tlFill"></div><div class="tl-ticks" id="tlTicks"></div><div class="tl-handle" id="tlHandle"></div><div class="tl-tip" id="tlTip"></div></div>
       </div>
-      <button class="live" id="tlLive" data-i18n-title="ui.live"><i></i>LIVE</button>
+      <div class="tl-end">
+        <button class="tl-spd" id="tlSpeed" data-i18n-title="ui.playSpeed">1×</button>
+        <button class="live" id="tlLive" data-i18n-title="ui.live"><i></i>LIVE</button>
+      </div>
     </section>
 
+    <div id="multiBar" class="multiBar" hidden></div>
+    <div id="minimapWrap" hidden><svg id="minimap" viewBox="0 0 188 116" aria-hidden="true"><defs><pattern id="mmDots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.65" class="mm-dot"/></pattern></defs><rect width="188" height="116" fill="url(#mmDots)"/><g id="mmGraph"></g><path id="mmMask" fill-rule="evenodd"/><rect id="mmVp" rx="3"/></svg></div>
     <aside id="drawer" aria-hidden="true"><div class="dr-scroll" id="drawerBody"></div></aside>
     <div id="toasts" aria-live="polite"></div>
   </main>
+  <div id="ctxMenu" class="ctxMenu" hidden role="menu"></div>
 </div>
 <script src="../../lib/locales.js"></script>
 <script src="../../lib/i18n.js"></script>
@@ -197,6 +251,7 @@
 <script src="map-drag.js"></script>
 <script src="workspace.js"></script>
 <script src="day-layout.js"></script>
+<script src="canvas-ux.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

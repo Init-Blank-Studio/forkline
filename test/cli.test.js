@@ -145,3 +145,21 @@ test('commands find .forkline/ from a nested subdirectory', () => {
   fs.mkdirSync(sub, { recursive: true });
   assert.match(run(sub, 'step', 'from deep inside'), /S1 recorded/);
 });
+
+test('park --revisit and concurrent reasons show in resume, parked and context', () => {
+  const dir = tmp();
+  run(dir, 'init');
+  run(dir, 'decide', 'Sync?', '-o', 'A: CRDT', '-o', 'B: OT');
+  run(dir, 'park', 'D1.B', '--why', 'needs server', '--revisit', 'when team adds backend', '--agent', 'claude');
+  run(dir, 'park', 'D1.B', '--why', 'latency concerns', '--agent', 'codex');
+  const res = run(dir, 'resume');
+  assert.match(res, /revisit: when team adds backend/);
+  const pk = run(dir, 'parked');
+  assert.match(pk, /needs server/);
+  assert.match(pk, /latency concerns/);
+  assert.match(pk, /revisit: when team adds backend/);
+  const ctx = run(dir, 'context', 'D1.B');
+  assert.match(ctx, /\[claude\] needs server/);
+  assert.match(ctx, /\[codex\] latency concerns/);
+  assert.match(ctx, /Revisit when: when team adds backend/);
+});

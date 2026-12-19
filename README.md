@@ -84,7 +84,8 @@ The project protocol tells agents when to record a decision and to call `forklin
 - **Time travel** — an append-only event log. Scrub the timeline to any moment, or press <kbd>Space</kbd> to replay the whole project.
 - **Live, multi-agent** — Claude, Codex, Antigravity and you write to the same log at the same time (locked, never corrupts); new events animate in with the author's colour.
 - **Code anchors** — attach files or commits to any decision with `--ref`, so reviving an old route starts at the right code.
-- **Share it** — copy a Mermaid diagram from the app or run `forkline export --md` for a PR, issue or README. Export a PNG to share the current view.
+- **Share it** — copy a Mermaid diagram from the app or run `forkline export --md` for a PR, issue or README. Export a PNG or a theme-aware vector SVG map (with active mainline highlights and dashed failed/rejected edges).
+- **Zero-terminal agent setup** — click **Connect Agents** in the desktop app to register or disconnect Forkline MCP for Claude Code, Codex, Gemini CLI, Antigravity and Cursor with automatic `*.forkline-backup` config backups.
 - **Git-native** — `.forkline/events.jsonl` is plain text you commit. `init` configures git's `merge=union`, so two branches appending events never conflict.
 - **Eight languages** — English, 简体中文, Deutsch, 日本語, Español, Français, 한국어 and Русский. Choose a language in the toolbar or run `forkline show --lang de` in the CLI. The interface and demos are localized. Project notes stay in their original language.
 
@@ -132,11 +133,15 @@ Open a project folder, or launch it from a project with `forkline ui`. The map u
 
 | Key | Action | | Key | Action |
 |---|---|---|---|---|
-| Wheel / Alt-drag or middle drag | zoom / pan | | <kbd>Space</kbd> | replay history |
-| Drag blank space | select blocks, then drag one to move the group | | <kbd>A</kbd> | tidy the entire map |
-| <kbd>F</kbd> | fit to window | | <kbd>←</kbd> <kbd>→</kbd> | step through events |
+| Wheel / Space+drag / Alt-drag / middle drag | zoom / pan | | <kbd>Space</kbd> | replay history |
+| Drag blank space | select blocks & align / move group | | <kbd>A</kbd> | tidy the entire map |
+| <kbd>F</kbd> / <kbd>0</kbd> | fit to window / reset zoom to 100% | | <kbd>←</kbd> <kbd>→</kbd> | step through events |
 | <kbd>H</kbd> | cycle through HEADING nodes | | <kbd>L</kbd> | back to live |
-| <kbd>Ctrl</kbd> <kbd>K</kbd> | search | | <kbd>B</kbd> | toggle sidebar |
+| <kbd>Ctrl/Cmd</kbd> <kbd>K</kbd> | command palette & search | | <kbd>B</kbd> / <kbd>M</kbd> | toggle sidebar / minimap |
+| <kbd>Ctrl/Cmd</kbd> <kbd>Z</kbd> | undo map edit | | <kbd>Ctrl/Cmd</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> | redo map edit |
+| Right-click node / canvas | context menu | | Double-click card / canvas | edit inline / fit view |
+
+Hover any step or option card to reveal the bottom `+` port (click to add a step, Shift+click for a decision, drag to wire to another node). Park or fail an option with `--revisit "<condition>"` to track when assumptions should be re-checked; options parked for 14+ days are flagged automatically.
 
 ### Refresh project history
 

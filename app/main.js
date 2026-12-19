@@ -1,5 +1,7 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, nativeTheme, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, nativeTheme, screen, Menu, nativeImage } = require('electron');
+app.setName('Forkline');
+if (process.platform === 'win32') app.setAppUserModelId('io.github.initblankstudio.forkline');
 const fs = require('fs');
 const path = require('path');
 const Store = require('../lib/store');
@@ -11,7 +13,8 @@ const demoRoots = new Set();
 const userFile = (name) => path.join(app.getPath('userData'), name);
 const SHOT = (process.argv.find((a) => a.startsWith('--screenshot=')) || '').split('=')[1];
 const GIF = (process.argv.find((a) => a.startsWith('--record-gif=')) || '').split('=')[1];
-const OFFSCREEN = !!(SHOT || GIF);
+const HEADLESS = process.env.FORKLINE_HEADLESS === '1';
+const OFFSCREEN = !!(SHOT || GIF || HEADLESS);
 
 let win = null;
 let windowShown = false;
@@ -54,13 +57,16 @@ function createWindow() {
   const light = readJSON('prefs.json', {}).theme === 'light';
   nativeTheme.themeSource = light ? 'light' : 'dark';
   const b = windowBounds();
+  const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
+  const winIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : null;
   win = new BrowserWindow({
     ...b, minWidth: 980, minHeight: 640,
-    ...(OFFSCREEN ? { x: -4000, y: 0, width: 1480, height: 920 } : {}),
+    ...(winIcon && !winIcon.isEmpty() ? { icon: winIcon } : {}),
+    ...(OFFSCREEN ? { x: -4000, y: 0, width: 1480, height: 920, skipTaskbar: true, focusable: false } : {}),
     backgroundColor: light ? '#f3f5fa' : '#07080c',
     title: 'Forkline',
     titleBarStyle: 'hidden',
-    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 14 } } : { titleBarOverlay: { color: '#00000000', symbolColor: '#8b90a0', height: 44 } }),
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 14 } } : { titleBarOverlay: { color: '#00000000', symbolColor: light ? '#4f5870' : '#8b90a0', height: 44 } }),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -68,7 +74,8 @@ function createWindow() {
       sandbox: true,
       nodeIntegration: false,
       spellcheck: false,
-      backgroundThrottling: !OFFSCREEN
+      backgroundThrottling: !OFFSCREEN,
+      ...(HEADLESS ? { offscreen: true } : {})
     }
   });
   if (readJSON('window.json', {}).maximized && !OFFSCREEN) win.maximize();
@@ -82,6 +89,7 @@ function createWindow() {
   win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
 
   win.webContents.once('did-finish-load', () => {
+    if (HEADLESS) return;
     if (OFFSCREEN) return win.showInactive();
     win.show();
     windowShown = true;
@@ -162,9 +170,20 @@ function validateBody(root, body) {
   if (!n) return null;
   if (body.op === 'choose' && n.type === 'option') return { op: 'choose', target: n.id, why: isStr(body.why) ? body.why : '' };
   if (body.op === 'note' && isStr(body.text) && body.text.trim()) return { op: 'note', target: n.id, text: body.text.trim() };
+  if (body.op === 'edit') {
+    const out = { op: 'edit', target: n.id };
+    if (isStr(body.title, 160) && body.title.trim()) out.title = body.title.trim();
+    if (isStr(body.detail)) out.detail = body.detail.trim();
+    if (out.title !== undefined || out.detail !== undefined) return out;
+    return null;
+  }
   if (body.op === 'status') {
     const ok = n.type === 'option' ? Model.OPTION_STATUS : n.type === 'step' ? Model.STEP_STATUS : [];
-    if (ok.includes(body.status) && body.status !== 'chosen') return { op: 'status', target: n.id, status: body.status, why: isStr(body.why) ? body.why : '' };
+    if (ok.includes(body.status) && body.status !== 'chosen') {
+      const out = { op: 'status', target: n.id, status: body.status, why: isStr(body.why) ? body.why : '' };
+      if (n.type === 'option' && isStr(body.revisit, 300) && body.revisit.trim()) out.revisit = body.revisit.trim();
+      return out;
+    }
   }
   return null;
 }
@@ -225,16 +244,17 @@ ipcMain.handle('init-project', (_e, dir, lang) => {
 ipcMain.handle('initial', () => ({
   dir: argDir(), recent: readJSON('recent.json', []), prefs: readJSON('prefs.json', {}),
   offscreen: OFFSCREEN, select: process.env.FORKLINE_SHOT_SELECT || null, focus: process.env.FORKLINE_SHOT_FOCUS || null,
-  lang: process.env.FORKLINE_LANG || null
+  lang: process.env.FORKLINE_LANG || null, platform: process.platform
 }));
 
 ipcMain.handle('set-pref', (_e, key, value) => {
-  if (!['lang', 'sidebar', 'theme'].includes(key)) return false;
+  if (!['lang', 'sidebar', 'theme', 'minimap'].includes(key)) return false;
   if (key === 'lang' && !I18n.supports(value)) return false;
   if (key === 'theme') {
     if (value !== 'light' && value !== 'dark') return false;
     nativeTheme.themeSource = value;
     win?.setBackgroundColor(value === 'light' ? '#f3f5fa' : '#07080c');
+    if (process.platform !== 'darwin') win?.setTitleBarOverlay?.({ color: '#00000000', symbolColor: value === 'light' ? '#4f5870' : '#8b90a0', height: 44 });
   }
   const p = readJSON('prefs.json', {}); p[key] = value; writeJSON('prefs.json', p);
   return true;
@@ -246,10 +266,48 @@ ipcMain.handle('append', (_e, body) => {
   if (body.op === 'step') {
     if (!isStr(body.title, 160) || !body.title.trim() || !isStr(body.detail)) return { error: 'Invalid block' };
     try {
-      const ev = Store.append(watched.root, 'human', state => ({
-        op: 'step', id: Model.nextId(state, 'S'), after: null, status: 'active',
-        title: body.title.trim(), detail: body.detail.trim()
-      }));
+      const ev = Store.append(watched.root, 'human', state => {
+        const after = isStr(body.after, 64) && state.nodes.has(body.after) ? body.after : null;
+        return {
+          op: 'step', id: Model.nextId(state, 'S'), after, status: 'active',
+          title: body.title.trim(), detail: body.detail.trim()
+        };
+      });
+      return { ev, text: fs.readFileSync(Store.logPath(watched.root), 'utf8') };
+    } catch (e) { return { error: e.message }; }
+  }
+  if (body.op === 'decide') {
+    if (!isStr(body.title, 160) || !body.title.trim() || !isStr(body.context || '') || !Array.isArray(body.options)) return { error: 'Invalid decision' };
+    const options = body.options
+      .filter(o => o && isStr(o.title, 160) && o.title.trim() && isStr(o.detail || '', 2000))
+      .slice(0, 8)
+      .map((o, i) => ({ key: String.fromCharCode(65 + i), title: o.title.trim(), detail: (o.detail || '').trim() }));
+    if (options.length < 2) return { error: 'At least two options required' };
+    try {
+      const ev = Store.append(watched.root, 'human', state => {
+        const after = isStr(body.after, 64) && state.nodes.has(body.after) ? body.after : null;
+        return {
+          op: 'decide', id: Model.nextId(state, 'D'), title: body.title.trim(),
+          context: (body.context || '').trim(), after, options
+        };
+      });
+      return { ev, text: fs.readFileSync(Store.logPath(watched.root), 'utf8') };
+    } catch (e) { return { error: e.message }; }
+  }
+  if (body.op === 'option') {
+    if (!isStr(body.id, 64) || !isStr(body.title, 160) || !body.title.trim() || !isStr(body.detail || '', 2000)) return { error: 'Invalid option' };
+    try {
+      const ev = Store.append(watched.root, 'human', state => {
+        const d = state.nodes.get(body.id);
+        if (!d || d.type !== 'decision') throw new Error('Decision not found');
+        if (d.options.length >= 8) throw new Error('Maximum 8 options');
+        let key = null;
+        for (let c = 65; c < 91 && !key; c++) {
+          const k = String.fromCharCode(c);
+          if (!d.options.includes(d.id + '.' + k)) key = k;
+        }
+        return { op: 'option', id: d.id, key, title: body.title.trim(), detail: (body.detail || '').trim() };
+      });
       return { ev, text: fs.readFileSync(Store.logPath(watched.root), 'utf8') };
     } catch (e) { return { error: e.message }; }
   }
@@ -267,6 +325,21 @@ ipcMain.handle('append', (_e, body) => {
   try { return { ev: Store.append(watched.root, 'human', () => clean) }; } catch (e) { return { error: e.message }; }
 });
 
+ipcMain.handle('setup-inspect', (e, opts) => {
+  if (e.sender !== win.webContents) return null;
+  const Setup = require('../lib/setup');
+  return { items: Setup.run({ dry: true, fast: !!(opts && opts.fast) }) };
+});
+
+ipcMain.handle('setup-apply', (e, req) => {
+  if (e.sender !== win.webContents || !req || typeof req !== 'object') return { error: 'invalid' };
+  const ALLOWED = new Set(['claude', 'codex', 'gemini', 'antigravity', 'cursor']);
+  const only = Array.isArray(req.agents) ? req.agents.filter(a => ALLOWED.has(a)) : [];
+  if (!only.length) return { error: 'none' };
+  const Setup = require('../lib/setup');
+  return { items: Setup.run({ dry: false, remove: req.remove === true, only }) };
+});
+
 ipcMain.handle('copy', (_e, text) => { if (isStr(text, 20000)) clipboard.writeText(text); return true; });
 ipcMain.handle('reveal', () => { if (watched) shell.showItemInFolder(Store.logPath(watched.root)); return true; });
 
@@ -275,6 +348,14 @@ ipcMain.handle('export-png', async () => {
   const r = await dialog.showSaveDialog(win, { defaultPath: 'forkline.png', filters: [{ name: 'PNG', extensions: ['png'] }] });
   if (r.canceled || !r.filePath) return null;
   fs.writeFileSync(r.filePath, img.toPNG());
+  return r.filePath;
+});
+
+ipcMain.handle('export-svg', async (e, svgText) => {
+  if (e.sender !== win.webContents || !isStr(svgText, 2000000) || !svgText.trim().startsWith('<svg')) return null;
+  const r = await dialog.showSaveDialog(win, { defaultPath: 'forkline.svg', filters: [{ name: 'SVG', extensions: ['svg'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, svgText, 'utf8');
   return r.filePath;
 });
 
@@ -289,6 +370,20 @@ else {
     const dir = argv.slice(1).filter((a) => !a.startsWith('--') && a !== '.').pop();
     if (dir && fs.existsSync(dir)) win.webContents.send('open-dir', path.resolve(dir));
   });
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => {
+    if (process.platform === 'darwin') {
+      const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
+      if (fs.existsSync(iconPath) && app.dock) {
+        const img = nativeImage.createFromPath(iconPath);
+        if (!img.isEmpty()) app.dock.setIcon(img);
+      }
+      Menu.setApplicationMenu(Menu.buildFromTemplate([
+        { label: 'Forkline', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+        { role: 'editMenu' },
+        { role: 'windowMenu' }
+      ]));
+    }
+    createWindow();
+  });
   app.on('window-all-closed', () => { for (const root of projects.keys()) stopWatch(root); app.quit(); });
 }

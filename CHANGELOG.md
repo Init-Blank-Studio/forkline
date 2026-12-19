@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 — 2026-12-19
+
+- **Zero-terminal Connect Agents**: Register or disconnect Forkline MCP for Claude Code, Codex, Gemini CLI, Antigravity and Cursor right from the desktop app (with automatic `*.forkline-backup` backups and bundled `ELECTRON_RUN_AS_NODE=1` support).
+- **Direct-manipulation canvas UX**: Right-click context menus, cached inline SVG minimap, `Ctrl/Cmd+K` command palette, multi-select alignment bar, snap alignment guides, connection `+` ports on hover (click to add step, Shift+click for decision, drag to wire), redo (`Ctrl/Cmd+Shift+Z` / `Ctrl+Y`), hand pan tool, and Space+drag panning.
+- **Faster exploration & playback**: Interactive sidebar stats and clickable status legend filters, search hit prev/next navigation, timeline step prev/next and `0.5× / 1× / 2×` playback speeds, double-click card to edit / empty canvas to fit, manual decision creator and inline drawer editing, and inline `+ Add option`.
+- **Multi-branch safety & revisit cues**: Preserve concurrent reasons across branches (`reasons[]`), add `--revisit` conditions for parked/failed options, and flag parked branches aged 14+ days across CLI, MCP and desktop UI.
+- **Vector export & headless mode**: Export dark/light-aware vector SVG maps from the export menu or command palette, plus `FORKLINE_HEADLESS=1` offscreen mode for silent verification.
+- **New F-Link brand mark & GPU optimization**: Dual-size purple→teal F-Link logo, macOS traffic-light padding and Dock/menu fixes, geometric SVG close buttons, and major VRAM/memory reductions (~45% less dedicated VRAM, ~54% less commit).
+
 ## 1.0.1 — 2026-12-15
 
 - Choose a language on first launch. Reopen the six animated lessons with the book icon and press `?` for keyboard shortcuts.

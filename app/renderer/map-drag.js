@@ -1,6 +1,6 @@
 'use strict';
 
-let mapOffsets = {}, mapUndo = [], mapBusy = false;
+let mapOffsets = {}, mapUndo = [], mapRedo = [], mapBusy = false;
 let mapSelection = new Set();
 const offsetsKey = root => 'forkline:positions:' + root;
 
@@ -9,6 +9,7 @@ function loadMapEdits(root) {
   try { mapOffsets = JSON.parse(localStorage.getItem(offsetsKey(root))) || {}; }
   catch (_) { mapOffsets = {}; }
   mapUndo = [];
+  mapRedo = [];
 }
 
 function pickBlocks(ids) {
@@ -16,6 +17,7 @@ function pickBlocks(ids) {
   for (const id of mapSelection) if (!next.has(id)) els.get(id)?.classList.remove('picked');
   for (const id of next) els.get(id)?.classList.add('picked');
   mapSelection = next;
+  window.updateMultiBar?.();
 }
 
 function movedOffsets(ids, dx, dy) {
@@ -31,29 +33,48 @@ function movedOffsets(ids, dx, dy) {
 function alignedMove(drag, e) {
   const dx = (e.clientX - drag.x) / cam.k, dy = (e.clientY - drag.y) / cam.k;
   const p = st.layout.pos.get(drag.id);
-  let sx = 0, sy = 0;
+  let sx = 0, sy = 0, guideX = null, guideY = null;
   const tolerance = 7 / cam.k;
   for (const [id, q] of st.layout.pos) {
     if (id === drag.id || drag.group?.has(id) || st.model.nodes.get(id).type === 'option') continue;
-    const x = q.x + q.w / 2 - (p.x + p.w / 2 + dx), y = q.y - (p.y + dy);
-    if (Math.abs(x) < tolerance && (!sx || Math.abs(x) < Math.abs(sx))) sx = x;
-    if (Math.abs(y) < tolerance && (!sy || Math.abs(y) < Math.abs(sy))) sy = y;
+    const cx = q.x + q.w / 2;
+    const x = cx - (p.x + p.w / 2 + dx), y = q.y - (p.y + dy);
+    if (Math.abs(x) < tolerance && (guideX === null || Math.abs(x) < Math.abs(sx))) { sx = x; guideX = cx; }
+    if (Math.abs(y) < tolerance && (guideY === null || Math.abs(y) < Math.abs(sy))) { sy = y; guideY = q.y; }
   }
-  return { dx: dx + sx, dy: dy + sy };
+  return { dx: dx + sx, dy: dy + sy, guideX, guideY };
 }
 
-async function applyMapEdit(edit, undo = false) {
+function renderSnapGuides(guideX, guideY) {
+  const svg = document.getElementById('snapGuides');
+  if (!svg) return;
+  if (guideX === null && guideY === null) { if (svg.childElementCount) svg.replaceChildren(); return; }
+  const out = [];
+  if (guideX !== null) {
+    const sx = cam.x + guideX * cam.k;
+    out.push(`<line x1="${sx}" y1="0" x2="${sx}" y2="100%" />`);
+  }
+  if (guideY !== null) {
+    const sy = cam.y + guideY * cam.k;
+    out.push(`<line x1="0" y1="${sy}" x2="100%" y2="${sy}" />`);
+  }
+  svg.innerHTML = out.join('');
+}
+
+async function applyMapEdit(edit, mode = false) {
   if (mapBusy || !st.live || edit.root !== st.root) return;
+  const isUndo = mode === true || mode === 'undo';
+  const isRedo = mode === 'redo';
   mapBusy = true;
   try {
     if (edit.links) {
-      const links = undo ? edit.links.map(l => ({ target: l.target, from: l.after, after: l.from })) : edit.links;
+      const links = isUndo ? edit.links.map(l => ({ target: l.target, from: l.after, after: l.from })) : edit.links;
       const result = await api.append({ op: 'relink', root: edit.root, links });
       if (edit.root !== st.root) return;
       if (result.error) throw new Error(result.error);
       onLog(result.text);
     }
-    const value = undo ? edit.before : edit.offset;
+    const value = isUndo ? edit.before : edit.offset;
     const next = edit.batch ? value : { ...mapOffsets };
     if (!edit.batch) {
       if (value) next[edit.id] = value;
@@ -61,8 +82,9 @@ async function applyMapEdit(edit, undo = false) {
     }
     localStorage.setItem(offsetsKey(st.root), JSON.stringify(next));
     mapOffsets = next;
-    if (undo) mapUndo.pop();
-    else mapUndo.push(edit);
+    if (isUndo) { mapUndo.pop(); mapRedo.push(edit); }
+    else if (isRedo) { mapRedo.pop(); mapUndo.push(edit); }
+    else { mapUndo.push(edit); mapRedo = []; }
   } catch (e) { toast(esc(e.message), 'var(--failed)'); }
   finally { mapBusy = false; render(); }
 }
@@ -126,8 +148,11 @@ function bindMapDrag() {
   let drag;
   let suppressMenu = false;
   const preview = $('#chainPreview');
-  const undo = () => { if (mapUndo.length) applyMapEdit(mapUndo[mapUndo.length - 1], true); };
+  const undo = () => { if (mapUndo.length) applyMapEdit(mapUndo[mapUndo.length - 1], 'undo'); };
+  const redo = () => { if (mapRedo.length) applyMapEdit(mapRedo[mapRedo.length - 1], 'redo'); };
   $('#undoMap').onclick = undo;
+  const redoBtn = $('#redoMap');
+  if (redoBtn) redoBtn.onclick = redo;
   $('#tidyMap').onclick = async () => {
     if (drag || mapBusy || !st.live) return;
     pickBlocks([]);
@@ -147,11 +172,54 @@ function bindMapDrag() {
     drag.ghost?.remove();
     drag.hint?.remove();
     preview.replaceChildren();
-    stage.classList.remove('dragging-block');
+    renderSnapGuides(null, null);
+    stage.classList.remove('dragging-block', 'port-dragging');
     drag = null;
   }
+  function updatePortWire(e) {
+    const portId = drag.port;
+    const p = st.layout.pos.get(portId);
+    if (!p) return;
+    const under = document.elementsFromPoint(e.clientX, e.clientY);
+    const overUI = under.some(el => el.closest('#drawer,#timeline,.zoomctl,#toasts,#minimapWrap,#multiBar'));
+    const card = overUI ? null : under.map(el => el.closest('[data-id]')).find(el => el && el.dataset.id !== portId);
+    let drop = null;
+    let d;
+    let invalid = false;
+    if (card && st.model.nodes.has(card.dataset.id)) {
+      const targetId = card.dataset.id;
+      const target = st.model.nodes.get(targetId);
+      const preds = M.predecessors(target);
+      const nextAfter = preds.includes(portId) ? preds : [...preds, portId];
+      const links = [{ target: targetId, from: target.parents || target.after, after: nextAfter }];
+      if (preds.includes(portId) || !M.canRelink(st.model, links)) {
+        invalid = true;
+        drop = { invalid: true };
+      } else {
+        drop = { links, targetId, label: portId + ' → ' + targetId };
+      }
+      d = edgePath(linkGeometry(p, st.layout.pos.get(targetId)));
+    } else {
+      const sr = stage.getBoundingClientRect();
+      const wx = (e.clientX - sr.left - cam.x) / cam.k;
+      const wy = (e.clientY - sr.top - cam.y) / cam.k;
+      const sx = p.x + p.w / 2, sy = p.y + p.h;
+      const dy = Math.max(40, Math.abs(wy - sy) * 0.55);
+      d = `M${sx},${sy} C${sx},${sy + dy} ${wx},${wy - dy} ${wx},${wy}`;
+    }
+    drag.drop = drop;
+    preview.replaceChildren();
+    const line = document.createElementNS(SVGNS, 'path');
+    line.setAttribute('class', invalid ? 'port-wire invalid' : 'port-wire');
+    line.setAttribute('d', d);
+    preview.appendChild(line);
+    drag.hint.style.left = Math.max(4, Math.min(innerWidth - 260, e.clientX + 16)) + 'px';
+    drag.hint.style.top = Math.min(innerHeight - 36, e.clientY + 18) + 'px';
+    drag.hint.textContent = invalid ? t('ui.invalidMap') : drop ? drop.label : t('ui.portHint');
+  }
   function moveSelection(e) {
-    const { dx, dy } = alignedMove(drag, e);
+    const { dx, dy, guideX, guideY } = alignedMove(drag, e);
+    renderSnapGuides(guideX, guideY);
     const moves = id => drag.group.has(st.model.nodes.get(id)?.decision || id);
     const previewPos = id => {
       const p = st.layout.pos.get(id);
@@ -183,7 +251,8 @@ function bindMapDrag() {
     const { id } = drag;
     drag.drop = mapDrop(id, e.clientX, e.clientY, drag.merge || e.shiftKey);
     const { links, label, invalid } = drag.drop;
-    const { dx, dy } = alignedMove(drag, e);
+    const { dx, dy, guideX, guideY } = alignedMove(drag, e);
+    renderSnapGuides(links ? null : guideX, links ? null : guideY);
     drag.ghost.style.left = (links ? e.clientX : drag.x + dx * cam.k) - drag.grabX + 'px';
     drag.ghost.style.top = (links ? e.clientY : drag.y + dy * cam.k) - drag.grabY + 'px';
     drag.hint.style.left = Math.max(4, Math.min(innerWidth - 260, e.clientX + 16)) + 'px';
@@ -204,8 +273,18 @@ function bindMapDrag() {
   }
   stage.addEventListener('pointerdown', e => {
     suppressMenu = false;
-    if (e.button !== 0 || e.altKey || !e.isPrimary || !st.live || !st.root || mapBusy ||
-        e.target.closest('#timeline,#drawer,.zoomctl,#empty,#blank,#toasts,#filterChip')) return;
+    window.suppressContextMenu = false;
+    if (st.spacePan || st.handTool || e.button !== 0 || e.altKey || !e.isPrimary || !st.live || !st.root || mapBusy ||
+        e.target.closest('#timeline,#drawer,.zoomctl,#empty,#blank,#toasts,#filterChip,#minimapWrap,#multiBar')) return;
+    const portBtn = e.target.closest('.port-add');
+    if (portBtn && portBtn.dataset.port) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.getSelection()?.removeAllRanges();
+      drag = { port: portBtn.dataset.port, root: st.root, pointer: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+      stage.setPointerCapture(e.pointerId);
+      return;
+    }
     const hit = e.target.closest('[data-id]');
     const id = hit?.dataset.id;
     const owner = st.model.nodes.get(id)?.decision || id;
@@ -232,6 +311,20 @@ function bindMapDrag() {
   });
   stage.addEventListener('pointermove', e => {
     if (!drag || drag.pointer !== e.pointerId) return;
+    if (drag.port) {
+      if (!st.live || st.root !== drag.root || !st.model.nodes.has(drag.port)) return clear();
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        drag.hint = document.createElement('div');
+        drag.hint.className = 'map-drag-hint';
+        document.body.append(drag.hint);
+        stage.classList.add('port-dragging');
+      }
+      updatePortWire(e);
+      st.lastInteract = Date.now();
+      return;
+    }
     if (drag.box || drag.group) {
       if (!st.live || st.root !== drag.root) return clear();
       if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
@@ -246,6 +339,7 @@ function bindMapDrag() {
     if (e.pointerType === 'mouse' && (e.buttons & 3) === 3) {
       const id = drag.id;
       suppressMenu = true;
+      window.suppressContextMenu = true;
       e.preventDefault();
       clear();
       detachBlock(id);
@@ -269,6 +363,19 @@ function bindMapDrag() {
   });
   stage.addEventListener('pointerup', e => {
     if (!drag || drag.pointer !== e.pointerId) return;
+    if (drag.port) {
+      if (st.root !== drag.root || !st.live) return clear();
+      if (drag.moved) updatePortWire(e);
+      const { port, root, moved, drop } = drag;
+      clear();
+      if (!moved) return window.openCreateDialog?.(e.shiftKey ? 'decide' : 'step', port);
+      if (drop && !drop.invalid && drop.links) {
+        const tid = drop.links[0].target;
+        const off = mapOffsets[tid] || null;
+        return applyMapEdit({ root, id: tid, links: drop.links, before: off, offset: off });
+      }
+      return;
+    }
     if (drag.box || drag.group) {
       const { group, root, moved, id } = drag;
       const delta = group && alignedMove(drag, e);
@@ -292,14 +399,17 @@ function bindMapDrag() {
     applyMapEdit({ root, id, links: drop.links, before, offset });
   });
   stage.addEventListener('lostpointercapture', clear);
-  stage.addEventListener('contextmenu', e => { if (suppressMenu) e.preventDefault(); });
+  stage.addEventListener('contextmenu', e => { if (suppressMenu) { e.preventDefault(); suppressMenu = false; } });
   stage.addEventListener('pointercancel', clear);
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') { clear(); pickBlocks([]); }
     if (drag) return;
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest('input,textarea,[contenteditable=true]')) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest('input,textarea,[contenteditable=true]')) {
       e.preventDefault();
-      undo();
+      if (e.shiftKey) redo(); else undo();
+    } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'y' && !e.target.closest('input,textarea,[contenteditable=true]')) {
+      e.preventDefault();
+      redo();
     }
   });
 }

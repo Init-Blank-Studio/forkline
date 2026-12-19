@@ -1,6 +1,6 @@
 {
   "name": "forkline",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Decision lineage for multi-agent development. Every fork, every road not taken — live, replayable, shared by Claude Code, Codex, Antigravity and any MCP agent.",
   "keywords": [
     "ai-agents",
@@ -34,6 +34,7 @@
     "bin/",
     "lib/",
     "app/",
+    "build/icon.png",
     "README.md",
     "README.*.md",
     "LICENSE",
@@ -59,7 +60,11 @@
     "gifenc": "^1.0.3"
   },
   "build": {
-    "asarUnpack": ["lib/history.js", "lib/history-scan.js"],
+    "asarUnpack": [
+      "bin/**",
+      "lib/**",
+      "package.json"
+    ],
     "publish": {
       "provider": "generic",
       "url": "https://github.com/Init-Blank-Studio/forkline/releases/latest/download/",
@@ -75,6 +80,7 @@
       "app/**",
       "lib/**",
       "bin/**",
+      "build/icon.png",
       "package.json",
       "!app/record.js"
     ],

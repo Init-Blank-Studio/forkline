@@ -19,7 +19,7 @@ Record
   option <D#> "C: option :: details"      add an option to an existing decision
   choose <D#.X> [--why text]              choose an option (others become parked)
   revive <D#.X> [--why text]              go back to an alternative route (= choose)
-  park | reject | fail <D#.X> [--why]     park / reject / mark as tried-and-failed
+  park | reject | fail <D#.X> [--why] [--revisit cond]  park / reject / mark as tried-and-failed
   step "<what happened>" [--after ID] [--detail text] [--status active|done|failed|blocked]
   done <S#> | status <ID> <status> [--why]
   note <ID> "<text>"    edit <ID> [--title] [--detail]    focus <ID>
@@ -62,7 +62,7 @@ Agent identity: --agent claude|codex|antigravity|... or FORKLINE_AGENT`,
   option <D#> "C: 方案 :: 细节"         给已有决策追加方案
   choose <D#.X> [--why 理由]           选定方案（其余待定方案自动变为"搁置"）
   revive <D#.X> [--why 理由]           回到某条备选路线（= choose）
-  park | reject | fail <D#.X> [--why]  搁置 / 否决 / 标记已试过但失败
+  park | reject | fail <D#.X> [--why] [--revisit 条件]  搁置 / 否决 / 标记已试过但失败
   step "<做了什么>" [--after ID] [--detail 细节] [--status active|done|failed|blocked]
   done <S#> | status <ID> <状态> [--why]
   note <ID> "<备注>"     edit <ID> [--title] [--detail]     focus <ID>
@@ -211,11 +211,11 @@ ${t('dr.lineage')}
     option: () => ({ id: pos[0], option: pos[1] }),
     choose: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
     revive: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
-    park: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    park: () => ({ id: pos[0], why: s(flags.why), revisit: s(flags.revisit), refs, at: s(flags.at), source: s(flags.source) }),
     reject: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
-    fail: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    fail: () => ({ id: pos[0], why: s(flags.why), revisit: s(flags.revisit), refs, at: s(flags.at), source: s(flags.source) }),
     done: () => ({ id: pos[0], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
-    status: () => ({ id: pos[0], status: pos[1], why: s(flags.why), refs, at: s(flags.at), source: s(flags.source) }),
+    status: () => ({ id: pos[0], status: pos[1], why: s(flags.why), revisit: s(flags.revisit), refs, at: s(flags.at), source: s(flags.source) }),
     step: () => ({ title: pos[0], detail: s(flags.detail), status: s(flags.status), after: s(flags.after), refs, at: s(flags.at), source: s(flags.source) }),
     note: () => ({ id: pos[0], text: pos[1], refs, at: s(flags.at), source: s(flags.source) }),
     resume: () => ({}),

@@ -25,7 +25,8 @@ can read the file directly, or call `forkline show --json`.
 | `decide` | `id` (`D<n>`), `title`, `context`, `after`, `options[] {key, title, detail, status?}` | creates a decision block; options get ids `D<n>.<key>` |
 | `option` | `id` (decision), `key`, `title`, `detail` | adds an option to an existing decision |
 | `choose` | `target` (option id), `why` | option → `chosen`; undecided/previously chosen siblings → `parked`; HEAD moves here |
-| `status` | `target`, `status`, `why` | options: `parked · rejected · failed · chosen`; steps: `active · done · blocked · failed` |
+| `status` | `target`, `status`, `why`, `revisit?` | options: `parked · rejected · failed · chosen`; steps: `active · done · blocked · failed`. Multiple distinct `why` values for the same status are preserved side by side; optional `revisit` records when to reconsider a parked/failed option. |
+| `relink` | `links[] {target, from, after}` | atomically updates parent links (joins, inserts, disconnects) without forming cycles |
 | `step` | `id` (`S<n>`), `title`, `detail`, `after`, `status` | creates a step in the chain; HEAD moves here |
 | `note` | `target`, `text` | attaches a note |
 | `edit` | `target`, `title?`, `detail?` | corrects text |

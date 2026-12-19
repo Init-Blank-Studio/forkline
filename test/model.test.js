@@ -112,3 +112,32 @@ test('relink joins, inserts and undoes routes atomically while preserving step m
   edit([{ target: 'S1', from: 'S3', after: null }]);
   assert.deepEqual(state.roots, ['S1', 'S2', 'S6']);
 });
+
+test('concurrent same-status reasons are preserved side by side and cleared on status change', () => {
+  const s = M.reduce([
+    ev(1, 'decide', { id: 'D1', title: 'Queue?', options: [{ key: 'A', title: 'Redis' }, { key: 'B', title: 'NATS' }] }),
+    ev(2, 'status', { target: 'D1.B', status: 'parked', why: 'missing streaming API', agent: 'claude', revisit: 'when NATS 3.0 ships' }),
+    ev(3, 'status', { target: 'D1.B', status: 'parked', why: 'no ops experience yet', agent: 'codex' }),
+    ev(4, 'status', { target: 'D1.B', status: 'parked', why: 'missing streaming API', agent: 'claude' }) // duplicate ignored
+  ]);
+  const b = s.nodes.get('D1.B');
+  assert.equal(b.reasons.length, 2);
+  assert.deepEqual(b.reasons.map(r => r.why), ['missing streaming API', 'no ops experience yet']);
+  assert.equal(b.revisit, 'when NATS 3.0 ships');
+  // reviving clears revisit and resets reasons to the new chosen rationale
+  M.apply(s, ev(5, 'choose', { target: 'D1.B', why: 'NATS 3.0 shipped', agent: 'human' }));
+  assert.equal(b.revisit, '');
+  assert.deepEqual(b.reasons.map(r => r.why), ['NATS 3.0 shipped']);
+});
+
+test('staleDays flags parked options aged 14+ days and ignores fresh or non-parked nodes', () => {
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const s = M.reduce([
+    { v: 1, seq: 1, ts: '2026-11-25T00:00:00Z', agent: 'a', op: 'decide', id: 'D1', title: 'T', options: [{ key: 'A', title: 'A' }, { key: 'B', title: 'B' }] },
+    { v: 1, seq: 2, ts: '2026-11-26T00:00:00Z', agent: 'a', op: 'status', target: 'D1.B', status: 'parked', why: 'old reason' },
+    { v: 1, seq: 3, ts: '2026-12-15T00:00:00Z', agent: 'a', op: 'choose', target: 'D1.A', why: 'chosen' }
+  ]);
+  assert.equal(M.staleDays(s.nodes.get('D1.B'), now), 24);
+  assert.equal(M.staleDays(s.nodes.get('D1.A'), now), 0);
+  assert.equal(M.staleDays({ type: 'option', status: 'parked', updatedAt: '2026-12-15T00:00:00Z' }, now), 0);
+});

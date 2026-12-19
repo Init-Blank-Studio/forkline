@@ -12,11 +12,14 @@ contextBridge.exposeInMainWorld('forkline', {
   onRefresh: fn => ipcRenderer.on('refresh-state', (_e, state) => fn(state)),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   initProject: (dir, lang) => ipcRenderer.invoke('init-project', dir, lang),
+  setupInspect: (opts) => ipcRenderer.invoke('setup-inspect', opts),
+  setupApply: (req) => ipcRenderer.invoke('setup-apply', req),
   append: (body) => ipcRenderer.invoke('append', body),
   setPref: (key, value) => ipcRenderer.invoke('set-pref', key, value),
   copy: (text) => ipcRenderer.invoke('copy', text),
   reveal: () => ipcRenderer.invoke('reveal'),
   exportPng: () => ipcRenderer.invoke('export-png'),
+  exportSvg: (svg) => ipcRenderer.invoke('export-svg', svg),
   onLog: (fn) => ipcRenderer.on('log-changed', (_e, root, text) => fn(root, text)),
   onOpenDir: (fn) => ipcRenderer.on('open-dir', (_e, dir) => fn(dir))
 });

@@ -45,12 +45,15 @@ test('MCP handshake, tool listing and a full decision cycle', async () => {
 
     const list = await s.call('tools/list', {});
     const names = list.result.tools.map((x) => x.name);
-    assert.ok(['forkline_decide', 'forkline_resume', 'forkline_parked', 'forkline_export_mermaid'].every((n) => names.includes(n)));
+    assert.ok(['forkline_decide', 'forkline_option', 'forkline_resume', 'forkline_parked', 'forkline_export_mermaid'].every((n) => names.includes(n)));
     list.result.tools.forEach((x) => assert.equal(x.inputSchema.type, 'object'));
 
     const call = (name, args) => s.call('tools/call', { name, arguments: args });
     let r = await call('forkline_decide', { question: 'DB?', options: [{ title: 'Postgres', detail: 'relational' }, { title: 'SQLite' }] });
     assert.match(r.result.content[0].text, /D1 recorded/);
+    r = await call('forkline_option', { id: 'D1', title: 'DuckDB', detail: 'analytical' });
+    assert.ok(!r.result.isError);
+    assert.match(r.result.content[0].text, /D1\.C/);
     r = await call('forkline_choose', { id: 'D1.B', why: 'single node' });
     assert.ok(!r.result.isError);
     r = await call('forkline_set_status', { id: 'D1.B', status: 'failed', why: 'needs replicas' });

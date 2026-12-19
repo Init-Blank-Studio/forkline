@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 — 2026-12-19
+
+- **Restored macOS dual-architecture builds**: Added `macos-15-intel` back to GitHub Actions CI and Release workflows, building native **Apple Silicon (`arm64`)** and **Intel (`x64`)** `.dmg` installers with the F-Link app icon and native menu bar identity.
+
 ## 1.1.0 — 2026-12-19
 
 - **Zero-terminal Connect Agents**: Register or disconnect Forkline MCP for Claude Code, Codex, Gemini CLI, Antigravity and Cursor right from the desktop app (with automatic `*.forkline-backup` backups and bundled `ELECTRON_RUN_AS_NODE=1` support).

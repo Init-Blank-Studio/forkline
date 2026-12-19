@@ -38,7 +38,7 @@ Restart your agent after setup to load the MCP tools. You can choose how much pr
 
 ### 2. Try the desktop app
 
-[Download Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest) for Windows (.exe) or Linux (.AppImage). Choose **Try Demo** and press **Space** to replay the project. Open a failed option to see why it was dropped. Each demo launch resets the sample.
+[Download Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest) for Windows (.exe), macOS (.dmg, Apple Silicon or Intel) or Linux (.AppImage). Choose **Try Demo** and press **Space** to replay the project. Open a failed option to see why it was dropped. Each demo launch resets the sample.
 
 Choose English, 简体中文, Deutsch, 日本語, Español, Français, 한국어 or Русский on first launch. The demo follows your toolbar language. Open the **book icon** for six animated lessons or press **?** for shortcuts. Use **Export → Copy Mermaid** to paste the project diagram into a pull request.
 

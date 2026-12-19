@@ -34,7 +34,7 @@ Forkline 为项目维护一份**决策谱系**：每一个分叉、每一个方�
 
 ### 2. 下载桌面应用
 
-[下载 Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest)，选择 Windows（.exe）或 Linux（.AppImage）。打开后点 **体验示例项目**，按 **空格** 回放。点一个失败方案就能看到放弃它的原因。每次从欢迎页进入都会重置示例。
+[下载 Forkline](https://github.com/Init-Blank-Studio/forkline/releases/latest)，选择 Windows（.exe）、macOS（.dmg，Apple Silicon / Intel）或 Linux（.AppImage）。打开后点 **体验示例项目**，按 **空格** 回放。点一个失败方案就能看到放弃它的原因。每次从欢迎页进入都会重置示例。
 
 首次启动时选择英语、简体中文、德语、日语、西班牙语、法语、韩语或俄语。之后在顶栏切换语言，示例也会同步切换。点右上角的 **书本图标** 重看六段操作动图，按 **?** 查看快捷键。点击 **导出 → 复制 Mermaid**，即可将项目图粘贴到 PR 或文档里。
 

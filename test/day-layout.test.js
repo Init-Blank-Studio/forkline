@@ -71,3 +71,26 @@ test('parallel independent tracks on the same day keep straight spines and a wid
   assert.equal(pos.get('S3').x,pos.get('S5').x);
   assert.ok(pos.get('S5').x - (pos.get('S4').x + pos.get('S4').w) >= size.stepW);
 });
+
+test('collapsedDays compacts a day without dangling edges and hideParked folds parked subtrees', () => {
+  const events = [
+    step('S1', 6),
+    step('S2', 7, 'S1'),
+    { op: 'decide', id: 'D1', after: 'S2', ts: new Date(2026, 11, 7, 10).toISOString(), title: 'DB', options: [{ key: 'A', title: 'SQLite' }, { key: 'B', title: 'CSV' }] },
+    { op: 'choose', target: 'D1.A', ts: new Date(2026, 11, 7, 10, 5).toISOString() },
+    step('S3', 7, 'D1.B'),
+    step('S4', 8, 'D1.A')
+  ];
+  const m = model.reduce(events.map((e, i) => ({ ...e, seq: i + 1 })));
+  const collapsed = layout(m, model, size, {}, { collapsedDays: new Set(['2026-12-07']) });
+  assert.equal(collapsed.days[1].collapsed, true);
+  assert.equal(collapsed.days[1].count, 3);
+  assert.ok(!collapsed.pos.has('S2') && !collapsed.pos.has('D1'));
+  assert.ok(collapsed.edges.every(e => collapsed.pos.has(e.from) && collapsed.pos.has(e.to)));
+
+  const folded = layout(m, model, size, {}, { hideParked: true });
+  assert.ok(folded.pos.has('D1.A') && folded.pos.has('S4'));
+  assert.ok(!folded.pos.has('S3'));
+  assert.equal(folded.foldedCounts.get('D1.B'), 1);
+  assert.ok(folded.edges.every(e => folded.pos.has(e.from) && folded.pos.has(e.to)));
+});

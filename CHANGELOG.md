@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — 2026-12-25
+
+- **First-principles canvas interaction**: Left-drag empty canvas to pan by default (middle-drag & Space+drag still work), grab any step/decision/option card directly to move or relink in real time, and use `Shift+drag` or the `V` box-select tool for marquee selection. Upgraded right-click context menus with node headers, multi-select actions, Add note, Connect from here on options, Copy branch brief, fold/expand controls, and keyboard navigation.
+- **HDR flicker, background focus-stealing & Linux title bar fixes**: Added an MCP argv guard so background MCP clients never launch or flash the GUI window, forced sRGB + disabled Windows DirectComposition video overlays for Always-on-HDR stability, focus-gated background update prompts, and switched Linux `titleBarOverlay` to an opaque theme-matched color.
+- **Fast large-history scanning & scattered workspace discovery**: Single-pass header reads, 512 KB line cap before `JSON.parse`, head+tail sampling for >16 MB transcripts, `--recent` / `--since` ordering, parallel source refresh with a bottom live progress pill & **Stop** button, automatic welcome-screen discovery of default agent workspaces, and sidebar linked folders (`--alias`).
+- **Multi-agent parallel branches & Claude Code `PreCompact` hook**: Track per-agent branch heads (`agentHeads`), list `activeBranches` in `resume`, add `forkline relink` / `forkline_relink`, and ship a one-click Claude Code `PreCompact` hook in Connect Agents (`forkline hook precompact`) that reminds Claude to save unlogged forks before `/compact`.
+- **Markdown decision briefs (`forkline brief [ID]`)**: One-click copy or `.md` export of the current route, chosen vs. not-taken trade-offs, dead ends, notes, and open items — ready for GitHub PRs, Feishu, Notion, or teammate handoffs (full project or single-branch scope).
+- **Themed in-app auto-updater & release notes modal**: Replaced native OS update dialogs with dark/light-themed changelog & download progress dialogs, bundled `CHANGELOG.md` inside the app (accessible via the topbar version pill or `Ctrl/Cmd+K`), and added a quiet update badge for unpackaged ZIP/npm users.
+- **Canvas folding, lighter rendering & AppImage catalog polish**: Clickable date headers to fold/unfold days, one-click parked branch folding (with auto-unfold on jump), removed `backdrop-filter` and idle 60fps animations, system-default theme detection, Linux AppStream metainfo, and clean `Forkline-1.2.0-x86_64.AppImage` naming.
+
 ## 1.1.1 — 2026-12-19
 
 - **Restored macOS dual-architecture builds**: Added `macos-15-intel` back to GitHub Actions CI and Release workflows, building native **Apple Silicon (`arm64`)** and **Intel (`x64`)** `.dmg` installers with the F-Link app icon and native menu bar identity.

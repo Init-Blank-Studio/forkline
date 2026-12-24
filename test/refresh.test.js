@@ -71,6 +71,13 @@ test('new project excerpts become linked nodes, preserving timestamps, redaction
   assert.equal(state.nodes.get('S1').createdAt, '2026-01-01T10:00:00.000Z');
   assert.equal((await refresh(root, 'codex', signal, scan, () => assert.fail('idle call'))).added, 0);
 });
+
+test('refresh emits scan -> summarize -> done progress phases', async t => {
+  const { root, signal } = fixture(t);
+  const phases = [];
+  await refresh(root, 'codex', signal, scan, async () => ({ reviewed: 1, nodes: [decision] }), (p) => phases.push(p.phase));
+  assert.deepEqual(phases, ['scan', 'summarize', 'done']);
+});
 test('failed, incomplete, cancelled or malformed reviews never ack', async t => {
   const { root, signal } = fixture(t);
   for (const data of [{ reviewed: 0, nodes: [] }, { reviewed: 1, nodes: [decision, { ...decision, index: 5 }] }]) {

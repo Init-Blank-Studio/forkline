@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.initblankstudio.forkline</id>
+  <name>Forkline</name>
+  <summary>Decision lineage for multi-agent development</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Git tracks what your AI coded. Forkline tracks the roads it didn't take.
+      Record every decision fork, parked alternative, dead end and parallel branch
+      shared across Claude Code, Codex, Antigravity, Gemini CLI, Cursor and any MCP agent.
+    </p>
+  </description>
+  <launchable type="desktop-id">forkline.desktop</launchable>
+  <url type="homepage">https://github.com/Init-Blank-Studio/forkline</url>
+  <url type="bugtracker">https://github.com/Init-Blank-Studio/forkline/issues</url>
+  <categories>
+    <category>Development</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Forkline interactive decision lineage canvas</caption>
+      <image>https://raw.githubusercontent.com/Init-Blank-Studio/forkline/main/docs/screenshot-drawer.png</image>
+    </screenshot>
+  </screenshots>
+</component>

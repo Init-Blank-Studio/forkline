@@ -224,3 +224,56 @@ test('setup with electron mode writes ELECTRON_RUN_AS_NODE=1 and removes cleanly
     if (prevNoCli === undefined) delete process.env.FORKLINE_SETUP_NO_CLI; else process.env.FORKLINE_SETUP_NO_CLI = prevNoCli;
   }
 });
+
+test('parseSince, order newest, oversized line skip, alias CRUD, and discoverWorkspaces work cleanly', () => {
+  const { home, project, run } = sandbox();
+  const prevHome = process.env.FORKLINE_HOME;
+  process.env.FORKLINE_HOME = home;
+  try {
+    const H = require('../lib/history');
+    run('init');
+    const now = Date.now();
+    assert.ok(Math.abs((now - H.parseSince('24h')) - 86400000) < 2000);
+    assert.ok(Math.abs((now - H.parseSince('7d')) - 7 * 86400000) < 2000);
+
+    const oldTs = new Date(now - 2 * 86400000).toISOString();
+    const newTs = new Date(now - 60000).toISOString();
+    const projDir = path.join(home, '.claude', 'projects', 'p1');
+    fs.mkdirSync(projDir, { recursive: true });
+    const fOld = path.join(projDir, 'old1.jsonl');
+    const fNew = path.join(projDir, 'new1.jsonl');
+    fs.writeFileSync(fOld, jsonl([cu(oldTs, 'OLD_DECISION', project)]));
+    fs.utimesSync(fOld, new Date(now - 2 * 86400000), new Date(now - 2 * 86400000));
+    fs.writeFileSync(fNew, jsonl([
+      cu(newTs, 'Start work on new branch', project),
+      cu(newTs, 'x'.repeat(600000), project), // >512KB line skipped before JSON.parse
+      cu(newTs, 'NEW_DECISION', project)
+    ]));
+    fs.utimesSync(fNew, new Date(now - 60000), new Date(now - 60000));
+
+    // Newest first via --recent
+    const recentOut = run('backfill', '--recent', '--budget', '2000');
+    assert.ok(recentOut.indexOf('NEW_DECISION') >= 0);
+    assert.doesNotMatch(recentOut, /xxxxxx/);
+
+    // Relative --since 1d skips the 2-day-old file
+    const sinceOut = run('backfill', '--since', '1d');
+    assert.match(sinceOut, /NEW_DECISION/);
+    assert.doesNotMatch(sinceOut, /OLD_DECISION/);
+
+    // Alias CRUD & discoverWorkspaces
+    const extra = fs.mkdtempSync(path.join(os.tmpdir(), 'forkline-extra-'));
+    assert.equal(H.getAliases(project).length, 0);
+    H.addAlias(project, extra);
+    assert.equal(H.getAliases(project).length, 1);
+    H.removeAlias(project, extra);
+    assert.equal(H.getAliases(project).length, 0);
+
+    const ws = H.discoverWorkspaces({ limit: 5 });
+    const realProject = fs.realpathSync.native(project);
+    assert.ok(ws.some((w) => H.normPath(w.dir) === H.normPath(realProject) && w.agents.includes('claude')));
+    fs.rmSync(extra, { recursive: true, force: true });
+  } finally {
+    if (prevHome === undefined) delete process.env.FORKLINE_HOME; else process.env.FORKLINE_HOME = prevHome;
+  }
+});

@@ -48,26 +48,34 @@ app.whenReady().then(async()=>{
     await js("fit(true)");
     await wait(400);
     assert.equal(await js("st.layout.edges.filter(e=>e.from==='S15').length"),4);
-    const mouse=(type,p,buttons,button='left')=>wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,...p,modifiers:0,button,buttons,clickCount:1});
-    const drag=async(a,b,button='left')=>{
-      await mouse('mousePressed',a,button==='left'?1:4,button);
-      await mouse('mouseMoved',b,button==='left'?1:4,button);
+    const mouse=(type,p,buttons,button='left',modifiers=0)=>wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,...p,modifiers,button,buttons,clickCount:1});
+    const drag=async(a,b,button='left',modifiers=0)=>{
+      await mouse('mousePressed',a,button==='left'?1:4,button,modifiers);
+      await mouse('mouseMoved',b,button==='left'?1:4,button,modifiers);
       await wait(100);
-      await mouse('mouseReleased',b,0,button);
+      await mouse('mouseReleased',b,0,button,modifiers);
       await wait(1150);
     };
     const bounds=()=>js("['S16','S17','S18','S19'].map(id=>els.get(id).getBoundingClientRect().toJSON())");
     const row=await bounds();
     const before=await js("JSON.stringify(st.events)");
-    await drag({x:row[0].left-6,y:row[0].top-8},{x:row[3].right+6,y:row[3].bottom+5});
+    // Plain left-drag on empty canvas pans by default
+    const panBefore=await js("cam.x");
+    await drag({x:row[0].left-18,y:row[0].top-24},{x:row[0].left+22,y:row[0].top-24});
+    assert.ok(await js("cam.x") > panBefore + 20, 'plain left-drag on empty canvas should pan');
+    await js('fit(true)');
+    await wait(300);
+    const row2=await bounds();
+    // Shift+left-drag draws a marquee box
+    await drag({x:row2[0].left-6,y:row2[0].top-8},{x:row2[3].right+6,y:row2[3].bottom+5},'left',8);
     assert.equal(await js("mapSelection.size"),4);
     fs.writeFileSync(path.join(dir, 'selected.png'),(await wc.capturePage()).resize({width:980}).toPNG());
     const start=await point('S17');
     await drag(start,{x:start.x+21,y:start.y+32});
     const after=await bounds();
     for(let i=0;i<4;i++) {
-      assert.ok(Math.abs(after[i].left-row[i].left-21)<1);
-      assert.ok(Math.abs(after[i].top-row[i].top-32)<1);
+      assert.ok(Math.abs(after[i].left-row2[i].left-21)<1);
+      assert.ok(Math.abs(after[i].top-row2[i].top-32)<1);
     }
     assert.equal(await js("JSON.stringify(st.events)"),before);
     const saved=await js("JSON.stringify(mapOffsets)");
@@ -82,10 +90,16 @@ app.whenReady().then(async()=>{
     assert.equal(await js("JSON.stringify(mapOffsets)"),saved);
     await js("document.querySelector('#tidyMap').click()");
     await wait(1200);
+    // Select tool lets plain left-drag marquee select
+    await js("document.querySelector('#toolSelect').click()");
+    const rowSel=await bounds();
+    await drag({x:rowSel[0].left-6,y:rowSel[0].top-8},{x:rowSel[1].right+6,y:rowSel[1].bottom+5});
+    assert.equal(await js("mapSelection.size"),2);
+    await js("document.querySelector('#toolSelect').click();pickBlocks([])");
     const pan=await js("cam.x");
-    await drag({x:row[0].left,y:row[0].top-10},{x:row[0].left+15,y:row[0].top-10},'middle');
+    await drag({x:rowSel[0].left,y:rowSel[0].top-10},{x:rowSel[0].left+15,y:rowSel[0].top-10},'middle');
     assert.ok(await js("cam.x")>pan);
-    console.log("PASS marquee, zoomed group move, unchanged log, reopen, tidy, undo, middle pan");
+    console.log("PASS left-drag pan, Shift marquee, select tool, zoomed group move, unchanged log, reopen, tidy, undo, middle pan");
     await js("select('S15')");
     assert.equal(await js("document.querySelectorAll('.detach-link').length"),4);
     await js("document.querySelector('[data-parent=S19]').click()");
@@ -103,7 +117,7 @@ app.whenReady().then(async()=>{
     await drag(one,{x:one.x,y:boundary-55});
     assert.ok(await js("st.layout.pos.get('S19').y+112 < st.layout.days[1].y"));
     const pair = await bounds();
-    await drag({x:pair[0].left-6,y:pair[0].top-5},{x:pair[1].right+5,y:pair[1].bottom+5});
+    await drag({x:pair[0].left-6,y:pair[0].top-5},{x:pair[1].right+5,y:pair[1].bottom+5},'left',8);
     assert.equal(await js('mapSelection.size'),2);
     const two = await point('S16');
     await drag(two,{x:two.x,y:boundary-55});

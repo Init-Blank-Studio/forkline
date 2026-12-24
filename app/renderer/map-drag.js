@@ -1,6 +1,6 @@
 'use strict';
 
-let mapOffsets = {}, mapUndo = [], mapRedo = [], mapBusy = false;
+let mapOffsets = {}, mapOffsetsVer = 0, mapUndo = [], mapRedo = [], mapBusy = false;
 let mapSelection = new Set();
 const offsetsKey = root => 'forkline:positions:' + root;
 
@@ -8,6 +8,7 @@ function loadMapEdits(root) {
   mapSelection.clear();
   try { mapOffsets = JSON.parse(localStorage.getItem(offsetsKey(root))) || {}; }
   catch (_) { mapOffsets = {}; }
+  mapOffsetsVer++;
   mapUndo = [];
   mapRedo = [];
 }
@@ -82,6 +83,7 @@ async function applyMapEdit(edit, mode = false) {
     }
     localStorage.setItem(offsetsKey(st.root), JSON.stringify(next));
     mapOffsets = next;
+    mapOffsetsVer++;
     if (isUndo) { mapUndo.pop(); mapRedo.push(edit); }
     else if (isRedo) { mapRedo.pop(); mapUndo.push(edit); }
     else { mapUndo.push(edit); mapRedo = []; }
@@ -164,12 +166,12 @@ function bindMapDrag() {
   function clear() {
     if (!drag) return;
     drag.box?.remove();
-    if (drag.group) {
+    if (drag.dropTarget) { drag.dropTarget.classList.remove('drop-target'); }
+    if (drag.group || drag.singleMoved) {
       for (const el of els.values()) el.style.translate = '';
       render();
       stage.classList.remove('group-drag');
     }
-    drag.ghost?.remove();
     drag.hint?.remove();
     preview.replaceChildren();
     renderSnapGuides(null, null);
@@ -253,15 +255,35 @@ function bindMapDrag() {
     const { links, label, invalid } = drag.drop;
     const { dx, dy, guideX, guideY } = alignedMove(drag, e);
     renderSnapGuides(links ? null : guideX, links ? null : guideY);
-    drag.ghost.style.left = (links ? e.clientX : drag.x + dx * cam.k) - drag.grabX + 'px';
-    drag.ghost.style.top = (links ? e.clientY : drag.y + dy * cam.k) - drag.grabY + 'px';
-    drag.hint.style.left = Math.max(4, Math.min(innerWidth - 260, e.clientX + 16)) + 'px';
-    drag.hint.style.top = Math.min(innerHeight - 36, e.clientY + 18) + 'px';
-    drag.hint.textContent = invalid ? t('ui.invalidMap') : label;
+    const moves = oid => oid === id || drag.children?.has(oid);
+    const previewPos = oid => {
+      const p = st.layout.pos.get(oid);
+      return moves(oid) ? { ...p, x: p.x + dx, y: p.y + dy } : p;
+    };
+    for (const [oid, oel] of els) if (moves(oid)) oel.style.translate = dx + 'px ' + dy + 'px';
+    for (const edge of st.layout.edges) {
+      const start = moves(edge.from), end = moves(edge.to);
+      if (!start && !end) continue;
+      const d = edgePath(linkGeometry(previewPos(edge.from), previewPos(edge.to)));
+      const g = edges.get(edge.key);
+      if (g) for (const path of g.children) setD(path, d);
+    }
+    if (drag.dropTarget) { drag.dropTarget.classList.remove('drop-target'); drag.dropTarget = null; }
+    if (links && !invalid && links[0]) {
+      const targetId = drag.drop.merge ? links[0].target : (Array.isArray(links[0].after) ? links[0].after[0] : links[0].after);
+      const tEl = targetId && els.get(targetId);
+      if (tEl) { tEl.classList.add('drop-target'); drag.dropTarget = tEl; }
+    }
+    if (drag.hint) {
+      drag.hint.style.left = Math.max(4, Math.min(innerWidth - 260, e.clientX + 16)) + 'px';
+      drag.hint.style.top = Math.min(innerHeight - 36, e.clientY + 18) + 'px';
+      drag.hint.textContent = invalid ? t('ui.invalidMap') : label;
+      drag.hint.hidden = !invalid && !links;
+    }
     preview.replaceChildren();
     if (!links) return;
     const p = st.layout.pos.get(id);
-    const moved = { ...p, x: p.x + (e.clientX - drag.x) / cam.k, y: p.y + (e.clientY - drag.y) / cam.k };
+    const moved = { ...p, x: p.x + dx, y: p.y + dy };
     const pos = n => n === id ? moved : st.layout.pos.get(n);
     for (const l of links) {
       const a = drag.drop.merge ? p : pos(Array.isArray(l.after) ? id : l.after);
@@ -274,7 +296,7 @@ function bindMapDrag() {
   stage.addEventListener('pointerdown', e => {
     suppressMenu = false;
     window.suppressContextMenu = false;
-    if (st.spacePan || st.handTool || e.button !== 0 || e.altKey || !e.isPrimary || !st.live || !st.root || mapBusy ||
+    if (st.spacePan || e.button !== 0 || e.altKey || !e.isPrimary || !st.live || !st.root || mapBusy ||
         e.target.closest('#timeline,#drawer,.zoomctl,#empty,#blank,#toasts,#filterChip,#minimapWrap,#multiBar')) return;
     const portBtn = e.target.closest('.port-add');
     if (portBtn && portBtn.dataset.port) {
@@ -287,10 +309,11 @@ function bindMapDrag() {
     }
     const hit = e.target.closest('[data-id]');
     const id = hit?.dataset.id;
-    const owner = st.model.nodes.get(id)?.decision || id;
+    const owner = id ? (st.model.nodes.get(id)?.decision || id) : null;
     const group = mapSelection.size > 1 && mapSelection.has(owner) && !e.shiftKey;
     if (!group) pickBlocks([]);
-    if (!hit && !e.target.closest('.edge') && e.pointerType === 'mouse') {
+    // First principles: left-drag empty canvas pans by default; Shift+drag or Select tool draws a marquee box.
+    if (!hit && !e.target.closest('.edge') && e.pointerType === 'mouse' && (e.shiftKey || st.selectTool)) {
       e.preventDefault();
       const box = document.createElement('div');
       box.className = 'map-marquee';
@@ -299,13 +322,14 @@ function bindMapDrag() {
       stage.setPointerCapture(e.pointerId);
       return;
     }
-    const el = group ? els.get(owner) : e.target.closest('.step[data-id],.block[data-id]');
+    if (st.selectTool) return;
+    const el = owner ? els.get(owner) : null;
     if (!el) return;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
-    const r = el.getBoundingClientRect();
-    drag = { id: el.dataset.id, root: st.root, el, merge: e.shiftKey, pointer: e.pointerId, x: e.clientX, y: e.clientY,
-      grabX: e.clientX - r.left, grabY: e.clientY - r.top };
+    const ownerNode = st.model.nodes.get(owner);
+    const children = ownerNode?.type === 'decision' ? new Set(ownerNode.options) : null;
+    drag = { id: owner, clickedId: id, children, root: st.root, el, merge: e.shiftKey, pointer: e.pointerId, x: e.clientX, y: e.clientY };
     if (group) drag.group = new Set(mapSelection);
     stage.setPointerCapture(e.pointerId);
   });
@@ -345,17 +369,13 @@ function bindMapDrag() {
       detachBlock(id);
       return;
     }
-    if (!drag.ghost) {
+    if (!drag.singleMoved) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
-      const r = drag.el.getBoundingClientRect();
-      drag.ghost = document.createElement('div');
-      drag.ghost.className = 'map-ghost';
-      drag.ghost.textContent = drag.id + '　' + st.model.nodes.get(drag.id).title;
-      drag.ghost.style.width = r.width + 'px';
-      drag.ghost.style.height = r.height + 'px';
+      drag.singleMoved = true;
       drag.hint = document.createElement('div');
       drag.hint.className = 'map-drag-hint';
-      document.body.append(drag.ghost, drag.hint);
+      drag.hint.hidden = true;
+      document.body.append(drag.hint);
       stage.classList.add('dragging-block');
     }
     update(e);
@@ -377,18 +397,18 @@ function bindMapDrag() {
       return;
     }
     if (drag.box || drag.group) {
-      const { group, root, moved, id } = drag;
+      const { group, root, moved, id, clickedId } = drag;
       const delta = group && alignedMove(drag, e);
       if (st.root !== root || !st.live) return clear();
       if (drag.box && moved) marquee(e);
       clear();
-      if (!moved && group) { pickBlocks([]); return select(id); }
+      if (!moved && group) { pickBlocks([]); return select(clickedId || id); }
       if (!group) { if (st.sel) closeDrawer(); return; }
       const offset = movedOffsets(group, delta.dx, delta.dy);
       return applyMapEdit({ root, batch: true, before: mapOffsets, offset });
     }
     if (!st.live || st.root !== drag.root || !st.model.nodes.has(drag.id)) return clear();
-    if (!drag.ghost) { const id = drag.id; clear(); return select(id); }
+    if (!drag.singleMoved) { const target = drag.clickedId || drag.id; clear(); return select(target); }
     update(e);
     const { root, id, drop } = drag;
     const { dx, dy } = alignedMove(drag, e);

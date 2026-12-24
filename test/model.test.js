@@ -141,3 +141,18 @@ test('staleDays flags parked options aged 14+ days and ignores fresh or non-park
   assert.equal(M.staleDays(s.nodes.get('D1.A'), now), 0);
   assert.equal(M.staleDays({ type: 'option', status: 'parked', updatedAt: '2026-12-15T00:00:00Z' }, now), 0);
 });
+
+test('per-agent defaultAnchor stays on each agent parallel branch and activeBranches lists all tips', () => {
+  const s = M.reduce([
+    { seq: 1, ts: '2026-12-20T09:00:00Z', agent: 'human', op: 'step', id: 'S1', title: 'root', after: null },
+    { seq: 2, ts: '2026-12-20T10:00:00Z', agent: 'claude', op: 'step', id: 'S2', title: 'track A', after: 'S1' },
+    { seq: 3, ts: '2026-12-20T11:00:00Z', agent: 'codex', op: 'step', id: 'S3', title: 'track B', after: 'S1' }
+  ]);
+  assert.equal(M.defaultAnchor(s, 'claude'), 'S2');
+  assert.equal(M.defaultAnchor(s, 'codex'), 'S3');
+  assert.equal(M.defaultAnchor(s, 'gemini'), 'S3'); // unknown agent falls back to global HEAD
+  assert.equal(M.defaultAnchor(s), 'S3');
+  const branches = M.activeBranches(s);
+  assert.equal(branches.length, 2);
+  assert.deepEqual(branches.map((b) => b.id), ['S3', 'S2']);
+});

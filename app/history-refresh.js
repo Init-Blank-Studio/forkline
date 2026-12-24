@@ -7,7 +7,7 @@ function attach(win, root, readJSON, writeJSON) {
   const file = 'refresh-' + key(root) + '.json';
   let minutes = readJSON(file, {}).minutes;
   if (![3, 5].includes(minutes)) minutes = 0;
-  let timer, job, closed = false, choosing = false;
+  let timer, job, closed = false, choosing = false, wasCanceled = false;
   function send(status) {
     if (!closed && !win.isDestroyed()) win.webContents.send('refresh-state', { root, minutes, ...status });
   }
@@ -18,17 +18,40 @@ function attach(win, root, readJSON, writeJSON) {
   async function run(manual) {
     if (closed || job || choosing) return;
     clearTimeout(timer);
-    job = new AbortController();
+    const controller = new AbortController();
+    job = controller;
+    wasCanceled = false;
     const results = {};
-    send({ busy: true });
+    const progress = Object.fromEntries(sources.map(s => [s, { phase: 'scan' }]));
+    send({ busy: true, sources: { ...progress } });
     try {
-      for (const source of sources) {
-        if (closed || job.signal.aborted) break;
-        try { results[source] = await refresh(root, source, job.signal); }
-        catch (e) { results[source] = { error: ['login', 'missing', 'sqlite'].includes(e.message) ? e.message : 'failed' }; }
-      }
-      send({ busy: false, manual, results });
-    } finally { job = null; schedule(); }
+      await Promise.all(sources.map(async (source) => {
+        if (closed || controller.signal.aborted) return;
+        try {
+          results[source] = await refresh(root, source, controller.signal, undefined, undefined, (p) => {
+            if (closed || controller.signal.aborted) return;
+            progress[source] = { ...progress[source], ...p };
+            send({ busy: true, sources: { ...progress } });
+          });
+        } catch (e) {
+          if (controller.signal.aborted) return;
+          const error = ['login', 'missing', 'sqlite'].includes(e.message) ? e.message : 'failed';
+          results[source] = { error };
+          progress[source] = { phase: 'error', error };
+          send({ busy: true, sources: { ...progress } });
+        }
+      }));
+      if (!wasCanceled) send({ busy: false, manual, results, sources: { ...progress } });
+    } finally {
+      if (job === controller) job = null;
+      schedule();
+    }
+  }
+  function cancel() {
+    if (!job || wasCanceled) return;
+    wasCanceled = true;
+    job.abort();
+    send({ busy: false, canceled: true });
   }
   async function request(settings, lang) {
     const t = (key, vars) => require('../lib/i18n').translate(lang, key, vars);
@@ -55,6 +78,6 @@ function attach(win, root, readJSON, writeJSON) {
     } finally { choosing = false; if (!job) schedule(); }
   }
   schedule(3500);
-  return { request, get minutes() { return minutes; }, close() { closed = true; clearTimeout(timer); job?.abort(); } };
+  return { request, cancel, get minutes() { return minutes; }, close() { closed = true; clearTimeout(timer); job?.abort(); } };
 }
 module.exports = { attach };

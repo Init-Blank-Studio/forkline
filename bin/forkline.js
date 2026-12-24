@@ -23,6 +23,7 @@ Record
   step "<what happened>" [--after ID] [--detail text] [--status active|done|failed|blocked]
   done <S#> | status <ID> <status> [--why]
   note <ID> "<text>"    edit <ID> [--title] [--detail]    focus <ID>
+  relink <ID> --after <parentID|root>     re-attach a step or decision to the right branch
   --ref <path|commit>    (repeatable) anchor any write to files or commits
   --at <time> --source <src>   record something that happened earlier (used by backfill)
   A title can carry details inline: "Short title :: everything else"
@@ -34,9 +35,12 @@ Read (how agents recover context after a compact)
   parked                 every road not taken (parked / failed options)
   log [-n 20]            raw event stream
   export [--md]          Mermaid flowchart (--md wraps it in a code fence for PRs / READMEs)
+  brief [ID]             Markdown decision brief for PRs, docs or handoffs (optional node scope)
 
 History (bring past Claude Code / Codex / Antigravity conversations onto the map)
   backfill               next batch of excerpts from earlier conversations about this project
+  backfill --recent      scan newest conversations first (fast catch-up)
+  backfill --since 7d    limit scan to recent window (e.g. 24h, 7d, 30d, or ISO date)
   backfill --ack <token> mark a batch as recorded      backfill --status   how much is left
   backfill --skip        mark all history as reviewed without importing
   backfill --alias <old path>   another path the project used to live at
@@ -66,6 +70,7 @@ Agent identity: --agent claude|codex|antigravity|... or FORKLINE_AGENT`,
   step "<做了什么>" [--after ID] [--detail 细节] [--status active|done|failed|blocked]
   done <S#> | status <ID> <状态> [--why]
   note <ID> "<备注>"     edit <ID> [--title] [--detail]     focus <ID>
+  relink <ID> --after <父ID|root>         把步骤或决策重新挂到正确的分支上
   --ref <路径|commit>    （可重复）把任意写入锚定到文件或提交
   --at <时间> --source <来源>   记录较早发生的事（backfill 时使用）
   标题可以内联细节: "简短标题 :: 其余内容"
@@ -77,9 +82,12 @@ Agent identity: --agent claude|codex|antigravity|... or FORKLINE_AGENT`,
   parked                 所有"没走的路"（搁置/失败的方案）
   log [-n 20]            事件流水
   export [--md]          导出 Mermaid 流程图（--md 包上代码块，可直接贴进 PR / README）
+  brief [ID]             导出 Markdown 决策复盘（可贴进 PR / 飞书 / Notion，可指定节点范围）
 
 历史（把以往 Claude Code / Codex / Antigravity 的对话补进谱系图）
   backfill               获取下一批与本项目相关的历史对话摘录
+  backfill --recent      优先从最新对话开始扫描（快速补齐近期工作）
+  backfill --since 7d    只扫描指定时间窗口内的对话（如 24h、7d、30d 或 ISO 时间）
   backfill --ack <token> 标记这一批已记录          backfill --status   查看剩余多少
   backfill --skip        把全部历史标记为已查看（不导入）
   backfill --alias <旧路径>     项目以前所在的其他路径
@@ -97,7 +105,7 @@ Agent identity: --agent claude|codex|antigravity|... or FORKLINE_AGENT`,
 智能体身份: --agent claude|codex|antigravity|... 或环境变量 FORKLINE_AGENT`
 };
 
-const BOOL = new Set(['all', 'json', 'help', 'version', 'mermaid', 'md', 'skip', 'dry-run', 'yes', 'remove']);
+const BOOL = new Set(['all', 'json', 'help', 'version', 'mermaid', 'md', 'skip', 'dry-run', 'yes', 'remove', 'recent']);
 
 function parseArgs(argv) {
   const pos = [], flags = {}, options = [], refs = [];
@@ -202,6 +210,26 @@ ${t('dr.lineage')}
     return;
   }
   if (cmd === 'mcp') return require('../lib/mcp').serve({ agent: typeof flags.agent === 'string' ? flags.agent : null, dir: s(flags.dir) });
+  if (cmd === 'hook') {
+    if (pos[0] === 'precompact') {
+      try {
+        const hRoot = Store.findRoot(s(flags.dir) || process.cwd());
+        if (!hRoot) return;
+        const Model = require('../lib/model');
+        const { state } = Store.load(hRoot);
+        const branches = Model.activeBranches(state);
+        const tipLine = branches.length
+          ? branches.slice(0, 5).map((b) => `${b.id} (${b.agent}: ${String(b.title || '').slice(0, 32)})`).join(', ')
+          : (state.head || 'none');
+        const multiNote = branches.length > 1 ? ' Multiple parallel branches are active — pass `after: "<tip>"` so each node stays on the right branch.' : '';
+        process.stdout.write(
+          `[Forkline PreCompact] Project: ${state.meta.name || path.basename(hRoot)} | Active tip(s): ${tipLine}\n` +
+          `Before context compacts, record any unlogged decisions, option pivots, failed approaches, or completed milestones via Forkline MCP (forkline_decide / forkline_choose / forkline_fail / forkline_step).${multiNote} After compact, call forkline_resume to restore full lineage.\n`
+        );
+      } catch (_) {}
+    }
+    return;
+  }
 
   const root = Store.findRoot(s(flags.dir) || process.cwd());
   if (!root) die(t('cli.noRoot'));
@@ -220,8 +248,10 @@ ${t('dr.lineage')}
     note: () => ({ id: pos[0], text: pos[1], refs, at: s(flags.at), source: s(flags.source) }),
     resume: () => ({}),
     export: () => ({ markdown: !!flags.md }),
-    backfill: () => ({ ack: s(flags.ack), skip: !!flags.skip, status: flags.status === true, sources: s(flags.sources), budget: s(flags.budget), since: s(flags.since), alias: s(flags.alias) }),
+    brief: () => ({ id: pos[0] }),
+    backfill: () => ({ ack: s(flags.ack), skip: !!flags.skip, status: flags.status === true, sources: s(flags.sources), budget: s(flags.budget), since: s(flags.since), alias: s(flags.alias), recent: !!flags.recent }),
     edit: () => ({ id: pos[0], title: s(flags.title), detail: s(flags.detail) }),
+    relink: () => ({ target: pos[0], after: s(flags.after) || pos[1] }),
     focus: () => ({ id: pos[0] }),
     show: () => ({ json: !!flags.json }),
     context: () => ({ id: pos[0] }),

@@ -16,8 +16,51 @@ function linkGeometry(a, b) {
 
 // Use local calendar days, including on DST boundaries. A status update never
 // moves a card into another day, and options stay inside their decision.
-function dayLayout(m, model, s, offsets) {
+function dayLayout(m, model, s, offsets, opts = {}) {
   const pos = new Map(), order = [], days = [], groups = new Map();
+  const collapsedDays = opts.collapsedDays instanceof Set ? opts.collapsedDays : new Set(opts.collapsedDays || []);
+  const hideParked = !!opts.hideParked;
+  const hiddenIds = new Set();
+  const foldedCounts = new Map();
+  if (hideParked) {
+    const primaryActive = new Set(m.head ? model.lineage(m, m.head) : []);
+    const seedParked = new Set();
+    for (const n of m.nodes.values()) {
+      if (n.type === 'option' && (n.status === 'parked' || n.status === 'rejected') && !primaryActive.has(n.id)) {
+        seedParked.add(n.id);
+      }
+    }
+    const folded = new Set();
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const n of m.nodes.values()) {
+        if (n.type === 'option' || folded.has(n.id) || primaryActive.has(n.id)) continue;
+        const preds = model.predecessors(n);
+        if (!preds.length) continue;
+        if (preds.every(p => seedParked.has(p) || folded.has(p))) {
+          folded.add(n.id);
+          if (n.type === 'decision') for (const o of (n.options || [])) folded.add(o);
+          changed = true;
+        }
+      }
+    }
+    for (const id of folded) hiddenIds.add(id);
+    for (const pId of seedParked) {
+      const seen = new Set();
+      const stack = [...(m.children.get(pId) || [])];
+      while (stack.length) {
+        const cur = stack.pop();
+        if (!folded.has(cur) || seen.has(cur)) continue;
+        seen.add(cur);
+        const node = m.nodes.get(cur);
+        if (!node || node.type === 'option') continue;
+        for (const k of (m.children.get(cur) || [])) stack.push(k);
+        if (node.type === 'decision') for (const o of (node.options || [])) for (const k of (m.children.get(o) || [])) stack.push(k);
+      }
+      if (seen.size) foldedCounts.set(pId, seen.size);
+    }
+  }
   const dayOf = time => {
     const d = new Date(time);
     if (!Number.isFinite(d.getTime())) return '—';
@@ -53,7 +96,7 @@ function dayLayout(m, model, s, offsets) {
   };
 
   for (const n of m.nodes.values()) {
-    if (n.type === 'option') continue;
+    if (n.type === 'option' || hiddenIds.has(n.id)) continue;
     const day = dayOf(n.createdAt);
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day).push(n);
@@ -64,6 +107,11 @@ function dayLayout(m, model, s, offsets) {
   let y = 0, minRawX = Infinity, maxRawX = -Infinity;
   for (const date of [...groups.keys()].sort()) {
     const nodes = groups.get(date).sort((a,b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    if (collapsedDays.has(date)) {
+      days.push({ date, y: y - gap / 2, ids: [], collapsed: true, count: nodes.length });
+      y += 116;
+      continue;
+    }
     const local = new Set(nodes.map(n => n.id)), levels = new Map(), rows = [];
     // Respect links even if a block was created before its parents. A new
     // independent route starts near the day's tail, never at project depth 0.
@@ -192,12 +240,13 @@ function dayLayout(m, model, s, offsets) {
   for (const id of order) {
     for (const from of model.predecessors(m.nodes.get(id))) {
       const a = pos.get(from), b = pos.get(id);
+      if (!a || !b) continue;
       const edge = { key: from + '>' + id, from, to: id, ...linkGeometry(a,b) };
       edges.push(edge);
     }
   }
   const bounds = pos.size ? { x: minX, y: top, w: maxX - minX, h: maxY - top } : { x:0, y:0, w:1, h:1 };
-  return { pos, order, days, edges, bounds };
+  return { pos, order, days, edges, bounds, foldedCounts };
 }
 
 

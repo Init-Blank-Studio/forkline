@@ -46,7 +46,7 @@ jobs:
           shopt -s nullglob
           case "$RUNNER_OS" in
             Windows) files=(dist/Forkline-${GITHUB_REF_NAME#v}-win-x64.exe dist/latest.yml) ;;
-            Linux) files=(dist/Forkline-${GITHUB_REF_NAME#v}-linux-x86_64.AppImage dist/latest-linux.yml) ;;
+            Linux) files=(dist/Forkline-${GITHUB_REF_NAME#v}-x86_64.AppImage dist/latest-linux.yml) ;;
             macOS) files=(dist/Forkline-${GITHUB_REF_NAME#v}-mac-{arm64,x64}.dmg) ;;
           esac
           for file in "${files[@]}"; do test -s "$file"; done

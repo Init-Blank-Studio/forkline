@@ -31,20 +31,34 @@ function samplesFor(text) {
     ? samples : undefined;
 }
 
+function resolveExportState(root, current, lang, isDemo) {
+  if (!current || typeof root !== 'string' || root !== current.root) return null;
+  if (i18n.supports(lang)) i18n.setLang(lang);
+  if (isDemo) {
+    const text = fs.readFileSync(Store.logPath(root), 'utf8');
+    const sample = samplesFor(text)?.[i18n.getLang()];
+    const model = require('../lib/model');
+    if (sample) return model.reduce(sample.concat(model.parseLog(text).events.slice(sample.length)));
+  }
+  return undefined;
+}
+
 function exportMermaid(root, current, lang, isDemo = false) {
   if (!current || typeof root !== 'string' || root !== current.root) return null;
   const previous = i18n.getLang();
   try {
-    if (i18n.supports(lang)) i18n.setLang(lang);
-    let state;
-    if (isDemo) {
-      const text = fs.readFileSync(Store.logPath(root), 'utf8');
-      const sample = samplesFor(text)?.[i18n.getLang()];
-      const model = require('../lib/model');
-      if (sample) state = model.reduce(sample.concat(model.parseLog(text).events.slice(sample.length)));
-    }
+    const state = resolveExportState(root, current, lang, isDemo);
     return require('../lib/commands').commands.export(root, 'human', { markdown: true }, state);
   } finally { i18n.setLang(previous); }
 }
 
-module.exports = { openDemo, exportMermaid, samplesFor };
+function exportBrief(root, current, lang, isDemo = false, focus = null) {
+  if (!current || typeof root !== 'string' || root !== current.root) return null;
+  const previous = i18n.getLang();
+  try {
+    const state = resolveExportState(root, current, lang, isDemo);
+    return require('../lib/commands').commands.brief(root, 'human', { id: focus || undefined }, state);
+  } finally { i18n.setLang(previous); }
+}
+
+module.exports = { openDemo, exportMermaid, exportBrief, samplesFor };

@@ -61,10 +61,8 @@
   .edge.dead .base { stroke: #bdc5d5; }
   .edge.failed .base { stroke: #ce6877; }
   .edge.on .base { stroke: #8568e3; stroke-width: 2.2; }
-  .edge.on .flow { stroke: #5630bc; }
   .edge.trace .base, #chainPreview path { stroke: var(--teal); }
   .card, .option .card { background: white; border-color: #d6ddeb; box-shadow: var(--float); }
-  .card::before { background: radial-gradient(240px circle at var(--mx,50%) var(--my,50%), #7260de0e, transparent 60%); }
   .node:not(.enter):not(.dim) > .card:hover { border-color: #b7bfda; box-shadow: 0 14px 34px -10px #25375933; }
   .node.sel > .card, .block.sel > .bx { box-shadow: 0 0 0 3px #7455e41c, var(--float) !important; }
   .step .card::after { box-shadow: none; }
@@ -76,8 +74,30 @@
   .headtag { box-shadow: 0 3px 10px #7353c839; }
   .zoomctl, #timeline, #drawer, #filterChip, .toast, .tl-tip, #blockDialog,
   .map-ghost, .map-drag-hint { background: #ffffffef; box-shadow: var(--float); }
-  #drawer, #blockDialog, #connectDialog { background: #fcfdfffa; box-shadow: 0 16px 54px #21356424; }
-  #blockDialog::backdrop, #connectDialog::backdrop { background: #1b27454d; }
+  #drawer, #blockDialog, #connectDialog, #aliasDialog, #updateDialog { background: #fcfdfffa; box-shadow: 0 16px 54px #21356424; }
+  #blockDialog::backdrop, #connectDialog::backdrop, #aliasDialog::backdrop, #updateDialog::backdrop { background: #1b27454d; }
+  #dayLines span:hover { color: var(--ink); background: #fff; border-color: #9e8ce6; }
+  #dayLines span.collapsed { color: var(--violet); background: #efecfc; border-color: #c2b6f3; }
+  .scanBar { background: rgba(255,255,255,.97); border-color: #98ded0; box-shadow: 0 14px 36px -12px #25375933; }
+  .sc-chip { background: #f3f6fc; border-color: #dce2ee; }
+  .sc-stop { color: #b72b42; background: #ffecef; border-color: #f3c4cc; }
+  .sc-stop:hover { background: #ffdde2; }
+  .ctxItem.on { background: #efecfc; color: var(--ink); }
+  .sb-fold-btn:hover { background: var(--hover); }
+  .sb-fold-btn[aria-pressed=true] { color: var(--violet); background: #efecfc; border-color: #c7bef5; }
+  .fold-pill { color: var(--violet); background: #efecfc; border-color: #c7bef5; }
+  .ver-pill { background: var(--wash); border-color: var(--line); color: var(--ink-3); }
+  .ver-pill:hover { background: var(--hover); color: var(--ink); border-color: var(--line-2); }
+  .ver-pill.has-update { color: var(--violet); background: #efecfc; border-color: #c2b6f3; }
+  .ver-pill.ready { color: #fff; background: linear-gradient(90deg, #6f52e8, #0f9d87); }
+  .upd-body { background: #f5f7fd; border-color: #dce2ee; }
+  .upd-body code { background: #fff; border-color: #d6ddeb; }
+  .upd-progress { background: #f3f6fc; }
+  .upd-prog-track { background: #dce2ee; }
+  .upd-ver, .upd-cur { color: #0b6e5c; background: #e1f6f0; border-color: #98ded0; }
+  .alias-chip { background: #e8faf5; border-color: #98ded0; color: #0b5d4e; }
+  .alias-chip button:hover { background: #00000010; color: var(--ink); }
+  .alias-add:hover { color: #0b6e5c; border-color: #8fd5c4; background: #e8faf5; }
   .modeTabs { background: var(--wash); }
   .modeTab.on { background: white; box-shadow: 0 2px 8px #2537591a, inset 0 0 0 1px #7455e438; color: var(--violet); }
   .optRow, .agentCard, .cn-trust { background: #f6f8fd; }
@@ -115,7 +135,7 @@
   .multiBar { background: rgba(255,255,255,.96); border-color: #98ded0; box-shadow: 0 14px 36px -12px #25375933; }
   .multiBar button:hover { background: var(--hover); }
   .port-add { color: #fff; background: #0f766e; border-color: #f4f6fb; }
-  #toolPan[aria-pressed=true] { color: #0b6e5c; background: #e1f6f0; box-shadow: inset 0 0 0 1px #8fd5c4; }
+  #toolSelect[aria-pressed=true] { color: #0b6e5c; background: #e1f6f0; box-shadow: inset 0 0 0 1px #8fd5c4; }
   .tl-spd { background: #f3f6fc; border-color: #dce2ee; color: var(--ink-2); }
   .tl-spd:hover { background: #fff; border-color: #c2cce4; color: var(--ink); }
   #sidebar .legend span[data-status]:hover { background: var(--hover); }

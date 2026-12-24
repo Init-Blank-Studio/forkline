@@ -60,6 +60,7 @@
     </label>
     <div id="cmdPalette" class="cmdPalette" hidden role="listbox"></div>
     <div class="actions">
+      <button class="ver-pill" id="btnVersion" data-i18n-title="update.changelog" aria-haspopup="dialog" hidden></button>
       <button class="ibtn" id="btnConnect" data-i18n-title="connect.title" aria-haspopup="dialog"><svg viewBox="0 0 20 20"><path d="M7.5 2.8v4M12.5 2.8v4M5.2 6.8h9.6v2.6a4.8 4.8 0 0 1-9.6 0V6.8ZM10 14.2v3"/></svg></button>
       <button class="ibtn" id="btnHelp" data-i18n-title="guide.manual" aria-haspopup="dialog"><svg viewBox="0 0 20 20"><path d="M10 5.4Q6.5 3.2 2.8 4.4v10.8Q6.5 13.8 10 16q3.5-2.2 7.2-.8V4.4Q13.5 3.2 10 5.4V16"/></svg></button>
       <button class="ibtn" id="btnRefresh" disabled data-i18n-title="ui.refresh"><svg viewBox="0 0 20 20"><path d="M16 8.2a6.2 6.2 0 1 0-.6 4.6M16 4v4.2h-4.2"/></svg></button>
@@ -83,9 +84,11 @@
     </div>
   </nav>
   <div id="exportMenu" popover>
-    <button id="exportPng" data-i18n="ui.png"></button>
-    <button id="exportSvg" data-i18n="ui.svg"></button>
+    <button id="copyBrief" data-i18n="ui.brief"></button>
+    <button id="exportMd" data-i18n="ui.exportMd"></button>
     <button id="copyMermaid" data-i18n="ui.mermaid"></button>
+    <button id="exportSvg" data-i18n="ui.svg"></button>
+    <button id="exportPng" data-i18n="ui.png"></button>
   </div>
   <dialog id="shortcuts" aria-labelledby="keysTitle">
     <header><h2 id="keysTitle" data-i18n="guide.manual"></h2><button class="ibtn" data-i18n-title="keys.cancel"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button></header>
@@ -109,7 +112,8 @@
       <dt data-i18n="keys.redo"></dt><dd><kbd>Ctrl/Cmd + Shift + Z</kbd></dd>
       <dt data-i18n="keys.tab"></dt><dd><kbd>Ctrl + Tab</kbd></dd>
       <dt data-i18n="keys.refresh"></dt><dd><kbd>F5</kbd></dd>
-      <dt data-i18n="keys.pan"></dt><dd><kbd>Space + Drag</kbd></dd>
+      <dt data-i18n="keys.pan"></dt><dd><kbd>Left-drag / Space</kbd></dd>
+      <dt data-i18n="keys.select"></dt><dd><kbd>Shift + Drag / V</kbd></dd>
       <dt data-i18n="keys.contextMenu"></dt><dd><kbd>Right-click</kbd></dd>
       <dt data-i18n="keys.cancel"></dt><dd><kbd>Esc</kbd></dd>
     </dl>
@@ -154,13 +158,65 @@
     </footer>
   </dialog>
 
+  <dialog id="aliasDialog" aria-labelledby="aliasTitle">
+    <header class="cn-head">
+      <div>
+        <h2 id="aliasTitle" data-i18n="ui.linkFolders"></h2>
+        <p class="cn-sub" data-i18n="ui.linkFoldersSub"></p>
+      </div>
+      <button class="ibtn" id="closeAlias" data-i18n-title="dr.close"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>
+    </header>
+    <div class="al-sec">
+      <h4 data-i18n="ui.linkedCurrent"></h4>
+      <div id="aliasCurrent" class="cn-list"></div>
+    </div>
+    <div class="al-sec">
+      <h4 data-i18n="ui.discovered"></h4>
+      <div id="aliasDetected" class="cn-list"></div>
+    </div>
+    <footer class="cn-foot">
+      <button type="button" class="abtn" id="aliasBrowse" data-i18n="ui.browseFolder"></button>
+      <div class="cn-foot-r">
+        <button type="button" class="pbtn" id="aliasClose" data-i18n="guide.done"></button>
+      </div>
+    </footer>
+  </dialog>
+
+  <dialog id="updateDialog" aria-labelledby="updateTitle">
+    <header class="cn-head upd-head">
+      <div class="upd-brand">
+        <svg class="upd-mark" width="32" height="32" viewBox="0 0 256 256" aria-hidden="true"><use href="#fl-mark"/></svg>
+        <div>
+          <h2 id="updateTitle" data-i18n="update.changelog"></h2>
+          <div class="upd-meta"><span class="upd-ver" id="updVer"></span><span class="upd-date" id="updDate"></span></div>
+        </div>
+      </div>
+      <button class="ibtn" id="closeUpdate" data-i18n-title="dr.close"><svg class="ico-x" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>
+    </header>
+    <div id="updProgress" class="upd-progress" hidden>
+      <div class="upd-prog-top"><span id="updProgLbl"></span><span id="updProgPct" class="mono">0%</span></div>
+      <div class="upd-prog-track"><i id="updProgFill"></i></div>
+    </div>
+    <div id="updBody" class="upd-body"></div>
+    <footer class="cn-foot upd-foot">
+      <div class="upd-foot-l">
+        <button type="button" class="abtn" id="updCheck" data-i18n="update.check"></button>
+        <span id="updStatus" class="upd-status"></span>
+      </div>
+      <div class="cn-foot-r" id="updActions">
+        <button type="button" class="pbtn" id="updDone" data-i18n="guide.done"></button>
+      </div>
+    </footer>
+  </dialog>
+
   <aside id="sidebar">
     <section class="sb-sec">
       <div class="sb-path" id="projPath"></div>
+      <div class="sb-aliases" id="sbAliases"></div>
       <div class="stats" id="stats"></div>
     </section>
     <section class="sb-sec grow">
-      <h3><span data-i18n="ui.alts"></span> <span class="count" id="altCount">0</span></h3>
+      <h3 class="sb-alts-head"><span data-i18n="ui.alts"></span> <span class="count" id="altCount">0</span><button type="button" class="sb-fold-btn" id="btnFoldParked" aria-pressed="false" data-i18n-title="ui.foldParked"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8s2.4-4 6-4 6 4 6 4-2.4 4-6 4-6-4-6-4Z"/><circle cx="8" cy="8" r="1.8"/><path class="slash" d="M2.5 13.5 13.5 2.5"/></svg></button></h3>
       <p class="hint" data-i18n="ui.altsHint"></p>
       <div class="alts" id="alts"></div>
     </section>
@@ -177,6 +233,7 @@
 
   <main id="stage">
     <div id="mapHint" data-i18n="guide.hint"></div>
+    <div id="scanBar" class="scanBar" hidden role="status" aria-live="polite"></div>
     <div id="connectHint" hidden></div>
     <div id="grid"></div>
     <div id="dayLines" aria-hidden="true"></div>
@@ -198,6 +255,7 @@
           <button class="pbtn ghost" id="btnConnect2" data-i18n="connect.title"></button>
         </div>
         <div class="recent" id="recent"></div>
+        <div class="recent" id="discovered"></div>
         <div class="initbox" id="initBox" hidden>
           <p id="initMsg"></p>
           <button class="pbtn ghost" id="btnInit" data-i18n="ui.initBtn"></button>
@@ -210,7 +268,7 @@
     <div id="blank"><b data-i18n="ui.blankTitle"></b><span data-i18n-html="ui.blankBody"></span><div class="blank-acts"><button class="pbtn" id="blankNew" data-i18n="ui.newBlock"></button><button class="pbtn ghost" id="blankConnect" data-i18n="connect.title"></button><button class="pbtn ghost" id="copySetup" data-i18n="ui.copySetup"></button></div></div>
 
     <div class="zoomctl">
-      <button class="ibtn" id="toolPan" aria-pressed="false" data-i18n-title="ui.panTool"><svg viewBox="0 0 20 20"><path d="M9.1 10.2V4.7a1.1 1.1 0 1 1 2.2 0v4.6m0-5a1.1 1.1 0 1 1 2.2 0v5m0-4a1.1 1.1 0 1 1 2.2 0v5.8c0 3-1.8 5.2-4.6 5.2-2.4 0-4-1.3-5-3.4l-1-2a1.1 1.1 0 1 1 1.9-1l2.1 1.6"/></svg></button>
+      <button class="ibtn" id="toolSelect" aria-pressed="false" data-i18n-title="ui.selectTool"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="2" stroke-dasharray="2.6 2.2"/></svg></button>
       <button class="ibtn" id="tidyMap" data-i18n-title="ui.tidyMap"><svg viewBox="0 0 20 20"><rect x="7.5" y="3.5" width="5" height="3.5" rx="1"/><path d="M10 7v3M4.5 13v-3h11v3"/><rect x="2.2" y="13" width="4.6" height="3.5" rx="1"/><rect x="13.2" y="13" width="4.6" height="3.5" rx="1"/></svg></button>
       <button class="ibtn" id="undoMap" disabled data-i18n-title="ui.undoMap"><svg viewBox="0 0 20 20"><path d="M5.2 8.2h6.6a3.5 3.5 0 1 1 0 7H9.2M7.6 5.4 4.8 8.2l2.8 2.8"/></svg></button>
       <button class="ibtn" id="redoMap" disabled data-i18n-title="ui.redoMap"><svg viewBox="0 0 20 20"><path d="M14.8 8.2H8.2a3.5 3.5 0 1 0 0 7h2.6M12.4 5.4l2.8 2.8-2.8 2.8"/></svg></button>

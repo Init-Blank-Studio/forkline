@@ -1,7 +1,20 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, nativeTheme, screen, Menu, nativeImage } = require('electron');
+// Guard against an MCP/CLI client invoking the Electron binary without ELECTRON_RUN_AS_NODE=1.
+const argvMcpIdx = process.argv.indexOf('mcp');
+if (argvMcpIdx >= 0 && process.argv.some((a) => /(?:^|[\\/])forkline\.js$/i.test(a))) {
+  const flag = (name) => {
+    const i = process.argv.indexOf(name);
+    return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : undefined;
+  };
+  require('../lib/mcp').serve({ agent: flag('--agent') || null, dir: flag('--dir') });
+} else {
 app.setName('Forkline');
-if (process.platform === 'win32') app.setAppUserModelId('io.github.initblankstudio.forkline');
+app.commandLine.appendSwitch('force-color-profile', 'srgb');
+if (process.platform === 'win32') {
+  app.setAppUserModelId('io.github.initblankstudio.forkline');
+  app.commandLine.appendSwitch('disable-direct-composition-video-overlays');
+}
 const fs = require('fs');
 const path = require('path');
 const Store = require('../lib/store');
@@ -17,6 +30,7 @@ const HEADLESS = process.env.FORKLINE_HEADLESS === '1';
 const OFFSCREEN = !!(SHOT || GIF || HEADLESS);
 
 let win = null;
+let updateCtl = null;
 let windowShown = false;
 const pendingLaunches = new Set();
 function confirmLaunch(id) {
@@ -53,9 +67,16 @@ function windowBounds() {
 }
 
 // ───────── window ─────────
+const resolveTheme = (pref) => (pref === 'light' || pref === 'dark') ? pref : (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+const titleBarOverlay = (light) => ({
+  color: process.platform === 'linux' ? (light ? '#fcfdff' : '#07080c') : '#00000000',
+  symbolColor: light ? '#4f5870' : '#8b90a0',
+  height: 44
+});
 function createWindow() {
-  const light = readJSON('prefs.json', {}).theme === 'light';
-  nativeTheme.themeSource = light ? 'light' : 'dark';
+  const themePref = readJSON('prefs.json', {}).theme;
+  nativeTheme.themeSource = (themePref === 'light' || themePref === 'dark') ? themePref : 'system';
+  const light = resolveTheme(themePref) === 'light';
   const b = windowBounds();
   const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
   const winIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : null;
@@ -66,7 +87,7 @@ function createWindow() {
     backgroundColor: light ? '#f3f5fa' : '#07080c',
     title: 'Forkline',
     titleBarStyle: 'hidden',
-    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 14 } } : { titleBarOverlay: { color: '#00000000', symbolColor: light ? '#4f5870' : '#8b90a0', height: 44 } }),
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 14 } } : { titleBarOverlay: titleBarOverlay(light) }),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -88,6 +109,23 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
 
+  updateCtl = require('./updates').createController({
+    win,
+    remember: (version) => { if (watched) writeJSON('update-resume.json', { version, root: watched.root }); },
+    isPackaged: app.isPackaged,
+    currentVersion: app.getVersion(),
+    changelogPath: path.join(__dirname, '..', 'CHANGELOG.md')
+  });
+  nativeTheme.on('updated', () => {
+    const pref = readJSON('prefs.json', {}).theme;
+    if (pref === 'light' || pref === 'dark') return;
+    if (!win || win.isDestroyed()) return;
+    const t = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+    win.setBackgroundColor(t === 'light' ? '#f3f5fa' : '#07080c');
+    if (process.platform !== 'darwin') win.setTitleBarOverlay?.(titleBarOverlay(t === 'light'));
+    win.webContents.send('system-theme', t);
+  });
+
   win.webContents.once('did-finish-load', () => {
     if (HEADLESS) return;
     if (OFFSCREEN) return win.showInactive();
@@ -96,11 +134,8 @@ function createWindow() {
     confirmLaunch(process.env.FORKLINE_LAUNCH_ID);
     for (const id of pendingLaunches) confirmLaunch(id);
     pendingLaunches.clear();
-    if (app.isPackaged && process.env.FORKLINE_NO_UPDATE !== '1') {
-      const lang = readJSON('prefs.json', {}).lang || app.getLocale();
-      require('./updates').check(win, () => readJSON('prefs.json', {}).lang || lang, version => {
-        if (watched) writeJSON('update-resume.json', { version, root: watched.root });
-      }).catch(e => console.warn('Update check failed:', e.message));
+    if (process.env.FORKLINE_NO_UPDATE !== '1') {
+      updateCtl.check({ manual: false }).catch(e => console.warn('Update check failed:', e.message));
     }
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')).catch((e) => {
@@ -155,7 +190,7 @@ function startWatch(root) {
   };
   try { const st = fs.statSync(file); w.size = st.size; w.mtime = st.mtimeMs; } catch (_) {}
   try { w.watcher = fs.watch(path.dirname(file), () => { clearTimeout(w.debounce); w.debounce = setTimeout(check, 60); }); } catch (_) {}
-  w.poll = setInterval(check, 1200); // fallback for network drives and editors that swap files
+  w.poll = setInterval(check, 3000); // fallback for network drives and editors that swap files
   return w;
 }
 
@@ -219,6 +254,21 @@ ipcMain.handle('export-mermaid', (e, root) => {
   return true;
 });
 
+ipcMain.handle('export-brief', async (e, root, opts) => {
+  if (e.sender !== win.webContents || !isStr(root, 4096)) return false;
+  const focus = opts && isStr(opts.focus, 64) ? opts.focus : null;
+  const md = require('./demo-project').exportBrief(root, watched, readJSON('prefs.json', {}).lang, demoRoots.has(root), focus);
+  if (!md) return false;
+  if (opts && opts.save === true) {
+    const r = await dialog.showSaveDialog(win, { defaultPath: 'forkline-brief.md', filters: [{ name: 'Markdown', extensions: ['md'] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, md, 'utf8');
+    return r.filePath;
+  }
+  clipboard.writeText(md);
+  return true;
+});
+
 ipcMain.handle('close-project', (_e, root) => {
   stopWatch(root);
   return readJSON('recent.json', []);
@@ -227,6 +277,11 @@ ipcMain.handle('close-project', (_e, root) => {
 ipcMain.handle('refresh-history', (_e, root, settings, lang) => {
   if (!watched || root !== watched.root) return;
   if (I18n.supports(lang)) return watched.refresh.request(settings === true, lang);
+});
+
+ipcMain.handle('cancel-refresh', (_e, root) => {
+  if (watched && root === watched.root) watched.refresh.cancel();
+  return true;
 });
 
 ipcMain.handle('pick-folder', async () => {
@@ -241,11 +296,33 @@ ipcMain.handle('init-project', (_e, dir, lang) => {
   return r.root;
 });
 
-ipcMain.handle('initial', () => ({
-  dir: argDir(), recent: readJSON('recent.json', []), prefs: readJSON('prefs.json', {}),
-  offscreen: OFFSCREEN, select: process.env.FORKLINE_SHOT_SELECT || null, focus: process.env.FORKLINE_SHOT_FOCUS || null,
-  lang: process.env.FORKLINE_LANG || null, platform: process.platform
-}));
+ipcMain.handle('initial', () => {
+  const prefs = readJSON('prefs.json', {});
+  return {
+    dir: argDir(), recent: readJSON('recent.json', []), prefs,
+    resolvedTheme: resolveTheme(prefs.theme),
+    version: app.getVersion(),
+    offscreen: OFFSCREEN, select: process.env.FORKLINE_SHOT_SELECT || null, focus: process.env.FORKLINE_SHOT_FOCUS || null,
+    lang: process.env.FORKLINE_LANG || null, platform: process.platform
+  };
+});
+
+ipcMain.handle('update-install', (e) => {
+  if (e.sender !== win.webContents || !updateCtl) return false;
+  return updateCtl.install();
+});
+ipcMain.handle('update-open-downloads', (e) => {
+  if (e.sender !== win.webContents || !updateCtl) return false;
+  return updateCtl.openDownloads();
+});
+ipcMain.handle('update-check', (e) => {
+  if (e.sender !== win.webContents || !updateCtl) return null;
+  return updateCtl.check({ manual: true });
+});
+ipcMain.handle('get-changelog', (e) => {
+  if (e.sender !== win.webContents || !updateCtl) return { currentVersion: app.getVersion(), entries: [] };
+  return updateCtl.getChangelog();
+});
 
 ipcMain.handle('set-pref', (_e, key, value) => {
   if (!['lang', 'sidebar', 'theme', 'minimap'].includes(key)) return false;
@@ -254,7 +331,7 @@ ipcMain.handle('set-pref', (_e, key, value) => {
     if (value !== 'light' && value !== 'dark') return false;
     nativeTheme.themeSource = value;
     win?.setBackgroundColor(value === 'light' ? '#f3f5fa' : '#07080c');
-    if (process.platform !== 'darwin') win?.setTitleBarOverlay?.({ color: '#00000000', symbolColor: value === 'light' ? '#4f5870' : '#8b90a0', height: 44 });
+    if (process.platform !== 'darwin') win?.setTitleBarOverlay?.(titleBarOverlay(value === 'light'));
   }
   const p = readJSON('prefs.json', {}); p[key] = value; writeJSON('prefs.json', p);
   return true;
@@ -333,11 +410,32 @@ ipcMain.handle('setup-inspect', (e, opts) => {
 
 ipcMain.handle('setup-apply', (e, req) => {
   if (e.sender !== win.webContents || !req || typeof req !== 'object') return { error: 'invalid' };
-  const ALLOWED = new Set(['claude', 'codex', 'gemini', 'antigravity', 'cursor']);
+  const ALLOWED = new Set(['claude', 'claude-hook', 'codex', 'gemini', 'antigravity', 'cursor']);
   const only = Array.isArray(req.agents) ? req.agents.filter(a => ALLOWED.has(a)) : [];
   if (!only.length) return { error: 'none' };
   const Setup = require('../lib/setup');
   return { items: Setup.run({ dry: false, remove: req.remove === true, only }) };
+});
+
+ipcMain.handle('discover-workspaces', (e) => {
+  if (e.sender !== win.webContents) return [];
+  try { return require('../lib/history').discoverWorkspaces({ limit: 8 }); } catch (_) { return []; }
+});
+
+ipcMain.handle('project-aliases', (e, req) => {
+  if (e.sender !== win.webContents || !watched || !req || req.root !== watched.root) return { error: 'no project', aliases: [] };
+  const H = require('../lib/history');
+  try {
+    if (req.action === 'add') {
+      if (!isStr(req.dir, 4096) || !fs.existsSync(req.dir)) return { error: 'bad-path', aliases: H.getAliases(watched.root) };
+      return { aliases: H.addAlias(watched.root, req.dir) };
+    }
+    if (req.action === 'remove') {
+      if (!isStr(req.dir, 4096)) return { error: 'bad-path', aliases: H.getAliases(watched.root) };
+      return { aliases: H.removeAlias(watched.root, req.dir) };
+    }
+    return { aliases: H.getAliases(watched.root) };
+  } catch (err) { return { error: err.message, aliases: [] }; }
 });
 
 ipcMain.handle('copy', (_e, text) => { if (isStr(text, 20000)) clipboard.writeText(text); return true; });
@@ -363,6 +461,7 @@ ipcMain.handle('export-svg', async (e, svgText) => {
 if (!OFFSCREEN && !app.requestSingleInstanceLock({ launchId: process.env.FORKLINE_LAUNCH_ID || '' })) app.quit();
 else {
   app.on('second-instance', (_e, argv, _cwd, data) => {
+    if (argv.some((a) => /(?:^|[\\/])forkline\.js$/i.test(a) || a === 'mcp')) return;
     confirmLaunch(data?.launchId);
     if (!win) return;
     if (win.isMinimized()) win.restore();
@@ -386,4 +485,5 @@ else {
     createWindow();
   });
   app.on('window-all-closed', () => { for (const root of projects.keys()) stopWatch(root); app.quit(); });
+}
 }

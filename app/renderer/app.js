@@ -13,9 +13,12 @@ function devApi() { // browser preview harness: reads the demo project over http
     initial: async () => ({ dir: 'demo-project', recent: [], prefs: {}, select: q.get('select'), focus: q.get('focus'), lang: q.get('lang') }),
     openProject: async () => ({ root: 'demo-project', text: await (await fetch(url, { cache: 'no-store' })).text() }),
     pickFolder: async () => null, initProject: async () => null, setPref: async () => true,
-    append: async () => ({ error: 'read-only preview' }), copy: async () => true, reveal: async () => true, exportPng: async () => null, exportSvg: async () => null,
+    append: async () => ({ error: 'read-only preview' }), copy: async () => true, reveal: async () => true, exportPng: async () => null, exportSvg: async () => null, exportBrief: async () => false,
     setupInspect: async () => ({ items: [] }), setupApply: async () => ({ items: [] }),
-    onLog: () => {}, onOpenDir: () => {}
+    discoverWorkspaces: async () => [], projectAliases: async () => ({ aliases: [] }),
+    getChangelog: async () => ({ currentVersion: '0.0.0', entries: [] }),
+    updateCheck: async () => null, updateInstall: async () => false, updateOpenDownloads: async () => false,
+    onLog: () => {}, onOpenDir: () => {}, onUpdate: () => {}, onSystemTheme: () => {}
   };
 }
 
@@ -51,9 +54,12 @@ const whyOf = (n) => {
 
 const st = {
   root: null, events: [], cursor: 0, live: true, model: null, layout: null,
+  _modelKey: '', _layoutKey: '', seqMap: new Map(),
   sel: null, editing: null, addingOpt: null, query: '', hits: [], hitIdx: -1, agent: null, statusFilter: null, playing: null, playSpeed: 900, lastInteract: 0,
-  spacePan: false, spaceDragged: false, handTool: false, minimap: true, statCycle: {}
+  spacePan: false, spaceDragged: false, selectTool: false, minimap: true, statCycle: {},
+  collapsedDays: new Set(), hideParked: false, version: ''
 };
+let stageW = 0, stageH = 0;
 const els = new Map();   // node id -> element
 const edges = new Map(); // edge key -> <g>
 
@@ -77,6 +83,7 @@ function applyStatic() {
   $('#languageMenu').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.lang === I.getLang())));
   if (st.pendingDir && !$('#initBox').hidden) $('#initMsg').innerHTML = t('ui.initMissing', { dir: esc(st.pendingDir) });
   if (st.root && st.model) $('#projName').textContent = st.model.meta.name || st.root.split(/[\\/]/).pop();
+  syncFoldUi();
 }
 function setLang(l) {
   const draft = $('#noteIn')?.value;
@@ -91,6 +98,8 @@ function setLang(l) {
     btn.setAttribute('aria-label', btn.title);
   });
   window.updateMultiBar?.();
+  if (st.aliases) renderAliasChips(st.aliases);
+  if (st.discovered) renderDiscovered(st.discovered);
   $('#alts')._k = null; $('#tlTicks')._n = null; $('#drawerBody')._k = null;
   if (st.root) render();
   if (tabs.get(st.root)?.samples) $('#projName').textContent = st.events[0].name;
@@ -98,16 +107,75 @@ function setLang(l) {
 }
 
 /* ───────────────────────── layout ───────────────────────── */
-function layout(m) { return dayLayout(m, M, S, mapOffsets); }
+const foldKey = root => 'forkline:fold:' + root;
+function loadFoldState(root) {
+  st.collapsedDays = new Set();
+  st.hideParked = false;
+  try {
+    const raw = JSON.parse(localStorage.getItem(foldKey(root)) || 'null');
+    if (raw && Array.isArray(raw.days)) st.collapsedDays = new Set(raw.days);
+    if (raw && raw.hideParked === true) st.hideParked = true;
+  } catch (_) {}
+  syncFoldUi();
+}
+function saveFoldState() {
+  if (!st.root) return;
+  try {
+    localStorage.setItem(foldKey(st.root), JSON.stringify({ days: [...st.collapsedDays], hideParked: st.hideParked }));
+  } catch (_) {}
+}
+function syncFoldUi() {
+  const btn = $('#btnFoldParked');
+  if (!btn) return;
+  btn.setAttribute('aria-pressed', String(st.hideParked));
+  btn.title = t(st.hideParked ? 'ui.showParked' : 'ui.foldParked');
+  btn.setAttribute('aria-label', btn.title);
+}
+function toggleFoldParked() {
+  if (!st.root) return;
+  st.hideParked = !st.hideParked;
+  saveFoldState();
+  syncFoldUi();
+  st._layoutKey = '';
+  render();
+}
+function expandAllDays() {
+  if (!st.root || !st.collapsedDays.size) return;
+  st.collapsedDays.clear();
+  saveFoldState();
+  st._layoutKey = '';
+  render();
+}
+window.toggleFoldParked = toggleFoldParked;
+window.expandAllDays = expandAllDays;
+
+function dayOfNode(n) {
+  const d = new Date(n?.createdAt);
+  if (!Number.isFinite(d.getTime())) return '—';
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+}
+function revealIfFolded(id) {
+  if (!st.model || !st.model.nodes.has(id) || (st.layout && st.layout.pos.has(id))) return false;
+  const n = st.model.nodes.get(id);
+  const owner = n.type === 'option' ? st.model.nodes.get(n.decision) : n;
+  const date = dayOfNode(owner || n);
+  let changed = false;
+  if (st.collapsedDays.delete(date)) changed = true;
+  if (st.hideParked) { st.hideParked = false; changed = true; }
+  if (changed) { saveFoldState(); syncFoldUi(); st._layoutKey = ''; render(); }
+  return changed;
+}
+
+function layout(m) { return dayLayout(m, M, S, mapOffsets, { collapsedDays: st.collapsedDays, hideParked: st.hideParked }); }
 
 // Keep dates legible and anchored to the viewport while panning horizontally.
 function renderDays() {
   const layer = $('#dayLines');
   const days = st.layout?.days || [];
-  const height = stage.clientHeight;
+  const height = stageH || stage.clientHeight;
   const visible = days.filter(d => {
     const y = cam.y + d.y * cam.k;
-    return y >= -14 && y <= height + 14;
+    return y >= -24 && y <= height + 24;
   });
   while (layer.childElementCount > visible.length) layer.lastChild.remove();
   visible.forEach((day, i) => {
@@ -117,7 +185,13 @@ function renderDays() {
       line.appendChild(document.createElement('span'));
       layer.appendChild(line);
     }
-    if (line.firstChild.textContent !== day.date) line.firstChild.textContent = day.date;
+    const span = line.firstChild;
+    const text = day.collapsed ? `▸ ${day.date} · ${day.count}` : `▾ ${day.date}`;
+    if (span.textContent !== text) span.textContent = text;
+    if (span.dataset.date !== day.date) span.dataset.date = day.date;
+    span.className = day.collapsed ? 'collapsed' : '';
+    span.title = day.collapsed ? t('ui.foldedDay', { n: day.count }) : day.date;
+    line.className = day.collapsed ? 'collapsed' : '';
     line.style.transform = 'translateY(' + Math.round(cam.y + day.y * cam.k) + 'px)';
   });
 }
@@ -129,26 +203,27 @@ function matches(n, q) {
   return [n.id, n.title, n.detail, n.why, ...(n.notes || []).map((x) => x.text)].join('\n').toLowerCase().includes(q);
 }
 
-function cardHTML(heading, n) {
+function cardHTML(heading, n, foldedCount) {
   const s = nodeStatus(n);
   const head = heading ? '<div class="pulse"></div><span class="headtag">HEADING</span>' : '';
+  const foldedPill = foldedCount ? `<button type="button" class="fold-pill" data-unfold-parked="1" title="${esc(t('ui.showParked'))}">${esc(t('ui.foldedCount', { n: foldedCount }))}</button>` : '';
   const notes = (n.notes.length ? `<span>✎ ${n.notes.length}</span>` : '') + (n.sources && n.sources.length ? `<span class="imp" title="${esc(t('dr.source'))}">↺</span>` : '');
   if (n.type === 'step') {
-    return `${head}<div class="c-top"><i class="dot"></i><span class="sid">${esc(n.id)}</span>${chip(n.updatedBy || n.createdBy)}</div>
+    return `${head}<div class="c-top"><i class="dot"></i><span class="sid">${esc(n.id)}</span>${chip(n.updatedBy || n.createdBy)}<span class="drag-grip" aria-hidden="true"></span></div>
       <div class="c-title">${esc(n.title)}</div>${n.detail ? `<div class="c-detail">${esc(n.detail)}</div>` : ''}
       <div class="c-foot"><span class="st">${L(s)}</span>${notes}<span class="tm">${fmt(n.updatedAt)}</span></div>`;
   }
   return `${s === 'chosen' ? '<div class="ring"></div>' : ''}${head}
     <div class="c-top"><span class="key">${esc(n.key)}</span><span class="sid">${esc(n.id)}</span>${s !== 'proposed' ? chip(n.updatedBy) : ''}</div>
     <div class="c-title">${esc(n.title)}</div>${n.detail ? `<div class="c-detail">${esc(n.detail)}</div>` : ''}
-    <div class="c-foot"><span class="st">${L(s)}</span>${notes}<span class="tm">${s === 'proposed' ? '' : fmt(n.updatedAt)}</span></div>`;
+    <div class="c-foot"><span class="st">${L(s)}</span>${foldedPill}${notes}<span class="tm">${s === 'proposed' ? '' : fmt(n.updatedAt)}</span></div>`;
 }
 
 function blockHTML(heading, n) {
   const head = heading ? '<span class="headtag">HEADING</span>' : '';
   return `${head}<div class="bh"><span class="diamond"><i></i></span>
     <div class="ttl"><b><span class="sid">${esc(n.id)}</span> ${esc(n.title)}</b><span>${esc(n.detail || t('ui.blockBy', { agent: agentName(n.createdBy), time: fmt(n.createdAt) }))}</span></div>
-    <span class="bst">${L(n.status)}</span></div>`;
+    <span class="bst">${L(n.status)}</span><span class="drag-grip" aria-hidden="true"></span></div>`;
 }
 
 function edgePath(e) {
@@ -162,7 +237,10 @@ function edgePath(e) {
 const setD = (p, d) => { p.style.d = `path("${d}")`; };
 
 function render(opts = {}) {
-  const m = st.model = M.reduce(st.events, st.cursor);
+  const evLen = st.events.length;
+  const lastSeq = evLen ? st.events[evLen - 1].seq : 0;
+  const modelKey = `${st.root}|${evLen}|${lastSeq}|${st.cursor}|${I.getLang()}`;
+  const m = st._modelKey === modelKey && st.model ? st.model : (st._modelKey = modelKey, st.model = M.reduce(st.events, st.cursor));
   if (!st.live && linking) setLinkMode(false);
   appEl.classList.toggle('not-live', !st.live);
   $('#mapHint').hidden = !st.live;
@@ -172,7 +250,9 @@ function render(opts = {}) {
   $('#redoMap').disabled = !st.live || !mapRedo.length || mapBusy;
   $('#tidyMap').disabled = !st.live || !m.nodes.size || mapBusy;
   if (!st.live) mapSelection.clear();
-  const Lo = st.layout = layout(m);
+  const foldSig = `${st.hideParked ? 1 : 0}:${[...st.collapsedDays].sort().join(',')}`;
+  const layoutKey = `${modelKey}|${mapOffsetsVer}|${foldSig}`;
+  const Lo = st._layoutKey === layoutKey && st.layout ? st.layout : (st._layoutKey = layoutKey, st.layout = layout(m));
   renderDays();
   appEl.classList.toggle('blank', m.nodes.size === 0);
   $('#copySetup').hidden = !st.live;
@@ -208,13 +288,17 @@ function render(opts = {}) {
       headings.has(id) && 'head', st.sel === id && 'sel', dim && 'dim', q && hitSet.has(id) && 'hit',
       mapSelection.has(id) && 'picked', linkSource === id && 'linkSource', el._entering && 'enter', fresh && 'nomove'].filter(Boolean).join(' ');
     if (el.className !== cls) el.className = cls;
-    el.style.setProperty('--sc', STATUS_COLOR[s] || 'var(--ink-3)');
-    el.style.transform = `translate3d(${p.x}px,${p.y}px,0)`;
-    el.style.width = p.w + 'px';
-    el.style.height = p.h + 'px';
+    const scVal = STATUS_COLOR[s] || 'var(--ink-3)';
+    if (el._sc !== scVal) { el.style.setProperty('--sc', scVal); el._sc = scVal; }
+    const tr = `translate3d(${p.x}px,${p.y}px,0)`;
+    if (el._tr !== tr) { el.style.transform = tr; el._tr = tr; }
+    const pw = p.w + 'px', ph = p.h + 'px';
+    if (el._w !== pw) { el.style.width = pw; el._w = pw; }
+    if (el._h !== ph) { el.style.height = ph; el._h = ph; }
     const inner = el.firstElementChild;
     if (n.type !== 'option') inner.title = st.live ? [t('ui.dragMap'), n.after && t('ui.detachHint')].filter(Boolean).join('\n') : '';
-    const html = n.type === 'decision' ? blockHTML(headings.has(id), n) : cardHTML(headings.has(id), n);
+    const foldedCount = Lo.foldedCounts ? Lo.foldedCounts.get(id) || 0 : 0;
+    const html = n.type === 'decision' ? blockHTML(headings.has(id), n) : cardHTML(headings.has(id), n, foldedCount);
     if (inner._html !== html) { inner.innerHTML = html; inner._html = html; }
     if (fresh) {
       const delay = opts.stagger ? Math.min(idx * 34, 1100) : 0;
@@ -261,11 +345,11 @@ function render(opts = {}) {
       setTimeout(() => requestAnimationFrame(() => {
         for (const p of [base, flow]) { p.style.transition = ''; setD(p, g._d); }
       }), delay);
-    } else {
+    } else if (g._d !== d) {
       for (const p of g.children) setD(p, d);
     }
     g._d = d;
-    g.setAttribute('class', cls);
+    if (g.getAttribute('class') !== cls) g.setAttribute('class', cls);
   });
   for (const [k, g] of edges) {
     if (eSeen.has(k)) continue;
@@ -310,12 +394,18 @@ function renderSidebar(m) {
   const count = (f) => nodes.filter(f).length;
   const alts = nodes.filter((n) => n.type === 'option' && (n.status === 'parked' || n.status === 'failed'))
     .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  $('#stats').innerHTML = [
+  const statsEl = $('#stats');
+  const statsData = [
     ['ui.steps', count((n) => n.type === 'step'), 'step'],
     ['ui.decisions', count((n) => n.type === 'decision'), 'decision'],
     ['ui.parked', count((n) => n.status === 'parked'), 'parked'],
     ['ui.failed', count((n) => n.status === 'failed'), 'failed']
-  ].map(([k, v, kind]) => `<button type="button" class="stat" data-stat="${kind}" ${v ? '' : 'disabled'}><b>${v}</b><span>${t(k)}</span></button>`).join('');
+  ];
+  const statsKey = I.getLang() + '|' + statsData.map((x) => x[1]).join(',');
+  if (statsEl._k !== statsKey) {
+    statsEl._k = statsKey;
+    statsEl.innerHTML = statsData.map(([k, v, kind]) => `<button type="button" class="stat" data-stat="${kind}" ${v ? '' : 'disabled'}><b>${v}</b><span>${t(k)}</span></button>`).join('');
+  }
   $('#altCount').textContent = alts.length;
   const altKey = I.getLang() + alts.map((n) => n.id + n.status + whyOf(n) + (n.revisit || '') + M.staleDays(n)).join('|');
   const altBox = $('#alts');
@@ -331,8 +421,13 @@ function renderSidebar(m) {
   }
   const agents = [...m.agents.entries()].sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...agents.map((a) => a[1]));
-  $('#agents').innerHTML = agents.map(([a, n]) => `<button class="agent-row ${st.agent && st.agent !== a ? 'off' : ''}" data-agent="${esc(a)}" style="--c:${agentColor(a)}">
-    <i></i><span>${esc(agentName(a))}</span><span class="bar"><i style="width:${(n / max) * 100}%;background:${agentColor(a)}"></i></span><span class="n">${n}</span></button>`).join('');
+  const agEl = $('#agents');
+  const agKey = I.getLang() + '|' + (st.agent || '') + '|' + agents.map(([a, n]) => a + ':' + n).join(',');
+  if (agEl._k !== agKey) {
+    agEl._k = agKey;
+    agEl.innerHTML = agents.map(([a, n]) => `<button class="agent-row ${st.agent && st.agent !== a ? 'off' : ''}" data-agent="${esc(a)}" style="--c:${agentColor(a)}">
+      <i></i><span>${esc(agentName(a))}</span><span class="bar"><i style="width:${(n / max) * 100}%;background:${agentColor(a)}"></i></span><span class="n">${n}</span></button>`).join('');
+  }
   document.querySelectorAll('#sidebar .legend [data-status]').forEach((el) => {
     el.classList.toggle('on', el.dataset.status === st.statusFilter);
   });
@@ -412,6 +507,7 @@ function play() {
 function select(id, { focus } = {}) {
   if (st.sel !== id) { st.editing = null; st.addingOpt = null; }
   st.sel = id;
+  revealIfFolded(id);
   appEl.classList.add('drawer-open');
   $('#drawer').setAttribute('aria-hidden', 'false');
   render();
@@ -444,7 +540,7 @@ function renderDrawer(animate) {
   };
   const crumb = (id, me) => { const x = m.nodes.get(id); return `<button class="crumb ${me ? 'me' : ''}" data-go="${esc(id)}" style="--sc:${STATUS_COLOR[nodeStatus(x)]}"><i class="dot"></i><span class="sid">${esc(id)}</span>${esc(x.title)}</button>`; };
   const kids = m.children.get(n.id) || [];
-  const hist = n.history.map((seq) => st.events.find((e) => e.seq === seq)).filter(Boolean);
+  const hist = n.history.map((seq) => st.seqMap.get(seq)).filter(Boolean);
   const dec = n.type === 'option' ? m.nodes.get(n.decision) : null;
 
   let actions = '';
@@ -591,7 +687,7 @@ async function act(name, parent) {
 }
 
 /* ───────────────────────── camera ───────────────────────── */
-const cam = { x: 0, y: 0, k: 1, tx: 0, ty: 0, tk: 1, raf: 0 };
+const cam = { x: 0, y: 0, k: 1, tx: 0, ty: 0, tk: 1, raf: 0, paintRaf: 0 };
 function applyCam() {
   renderDays();
   world.style.transform = `translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.k})`;
@@ -602,10 +698,14 @@ function applyCam() {
   world.classList.toggle('far', cam.k < 0.56);
   window.drawMinimap?.();
 }
+function scheduleCam() {
+  if (cam.paintRaf) return;
+  cam.paintRaf = requestAnimationFrame(() => { cam.paintRaf = 0; applyCam(); });
+}
 function animateCam() {
   if (cam.raf) return;
   const step = () => {
-    const f = 0.13;
+    const f = 0.16;
     cam.x += (cam.tx - cam.x) * f; cam.y += (cam.ty - cam.y) * f; cam.k += (cam.tk - cam.k) * f;
     const done = Math.abs(cam.tx - cam.x) < 0.3 && Math.abs(cam.ty - cam.y) < 0.3 && Math.abs(cam.tk - cam.k) < 0.0005;
     if (done) { cam.x = cam.tx; cam.y = cam.ty; cam.k = cam.tk; }
@@ -616,11 +716,13 @@ function animateCam() {
 }
 function camTo(x, y, k, instant) {
   cam.tx = x; cam.ty = y; cam.tk = k;
-  if (instant) { cam.x = x; cam.y = y; cam.k = k; applyCam(); } else animateCam();
+  if (instant === 'frame') { cam.x = x; cam.y = y; cam.k = k; scheduleCam(); }
+  else if (instant) { cam.x = x; cam.y = y; cam.k = k; applyCam(); }
+  else animateCam();
 }
 function view() {
-  const r = stage.getBoundingClientRect();
-  return { w: r.width - (appEl.classList.contains('drawer-open') ? 412 : 0), h: r.height - 90 };
+  const w = stageW || stage.clientWidth, h = stageH || stage.clientHeight;
+  return { w: w - (appEl.classList.contains('drawer-open') ? 412 : 0), h: h - 90 };
 }
 function fit(instant) {
   if (!st.layout) return;
@@ -629,6 +731,7 @@ function fit(instant) {
   camTo((v.w - b.w * k) / 2 - b.x * k, Math.max(40, (v.h - b.h * k) / 2) - b.y * k + 10, k, instant);
 }
 function focusNode(id, k) {
+  revealIfFolded(id);
   const p = st.layout && st.layout.pos.get(id);
   if (!p) return;
   const v = view();
@@ -705,11 +808,20 @@ function localizedEvents(events) {
   return sample ? sample.concat(events.slice(sample.length)) : events;
 }
 
+function rebuildSeqMap() {
+  st.seqMap = new Map();
+  for (const e of st.events) st.seqMap.set(e.seq, e);
+}
+
 function load(root, text, viewState) {
   headingCycle = null;
   st.root = root;
+  st._modelKey = '';
+  st._layoutKey = '';
   loadMapEdits(root);
+  loadFoldState(root);
   st.events = localizedEvents(M.parseLog(text).events);
+  rebuildSeqMap();
   st.live = viewState?.live ?? true;
   st.cursor = st.live ? st.events.length : Math.min(st.events.length, viewState.cursor);
   st.sel = viewState?.sel || null; st.agent = viewState?.agent || null;
@@ -729,6 +841,7 @@ function load(root, text, viewState) {
   if (viewState) camTo(viewState.x, viewState.y, viewState.k, true);
   else fit(true);
   render({ stagger: !viewState });
+  loadAliases(root);
   if ($('#noteIn') && viewState?.note) $('#noteIn').value = viewState.note;
 }
 
@@ -737,9 +850,10 @@ function onLog(text) {
   const root = st.root;
   const prev = st.events.length;
   const next = localizedEvents(M.parseLog(text).events);
-  if (next.length < prev) { st.events = next; st.cursor = next.length; st.live = true; render(); return; }
+  if (next.length < prev) { st.events = next; rebuildSeqMap(); st.cursor = next.length; st.live = true; render(); return; }
   if (next.length === prev) return;
   st.events = next;
+  rebuildSeqMap();
   const fresh = next.slice(prev);
   if (st.live) {
     st.cursor = next.length;
@@ -774,20 +888,50 @@ async function openProject(dir) {
   activateTab(r);
 }
 
-function showRefresh({ root, minutes, busy, manual, results }) {
+function renderScanBar(sources) {
+  const bar = $('#scanBar');
+  if (!bar) return;
+  if (!sources || !Object.keys(sources).length) { bar.hidden = true; return; }
+  const entries = Object.entries(sources);
+  const weight = (s) => s.phase === 'done' || s.phase === 'idle' || s.phase === 'error' ? 1 : s.phase === 'summarize' ? 0.62 : 0.22;
+  const pct = Math.max(12, Math.min(100, Math.round((entries.reduce((sum, [, s]) => sum + weight(s), 0) / Math.max(1, entries.length)) * 100)));
+  const summarizing = entries.some(([, s]) => s.phase === 'summarize');
+  const chips = entries.map(([src, s]) => {
+    let lbl = '';
+    let cls = '';
+    if (s.phase === 'scan') lbl = t('scan.scanning');
+    else if (s.phase === 'summarize') { lbl = t('scan.excerpts', { n: s.items || 0 }); cls = 'active'; }
+    else if (s.phase === 'done') { lbl = s.added ? `+${s.added}` : '✓'; cls = 'done'; }
+    else if (s.phase === 'idle') { lbl = '✓'; cls = 'done'; }
+    else if (s.phase === 'error') { lbl = t('refresh.' + (s.error || 'failed')); cls = 'err'; }
+    return `<span class="sc-chip ${cls}" style="--c:${agentColor(src)}"><i></i><b>${esc(agentName(src))}</b><span>${esc(lbl)}</span></span>`;
+  }).join('');
+  bar.innerHTML = `<div class="sc-row"><span class="sc-pulse"></span><span class="sc-lbl">${esc(t(summarizing ? 'scan.summarizing' : 'scan.running'))}</span><div class="sc-chips">${chips}</div><button type="button" class="sc-stop" id="stopRefresh">${esc(t('scan.stop'))}</button></div><div class="sc-track"><i style="width:${pct}%"></i></div>`;
+  bar.hidden = false;
+}
+
+function showRefresh({ root, minutes, busy, manual, results, sources, canceled }) {
   const tab = tabs.get(root);
-  if (tab) tab.busy = busy;
+  if (tab) {
+    tab.busy = !!busy;
+    tab.scan = busy ? (sources || tab.scan || { claude: { phase: 'scan' }, codex: { phase: 'scan' }, antigravity: { phase: 'scan' } }) : null;
+  }
   if (root !== st.root) return;
   const btn = $('#btnRefresh');
   btn.disabled = !api.refreshHistory;
   btn.classList.toggle('busy', !!busy);
   btn.classList.toggle('auto', !!minutes);
+  renderScanBar(busy ? (tab?.scan || sources) : null);
   const lines = Object.entries(results || {}).map(([source, r]) => {
     const status = r.error ? t('refresh.' + r.error) : '+' + r.added + (r.remaining ? ' …' : '');
     return agentName(source) + ' ' + status;
   });
   btn.title = [t('ui.refresh'), minutes && t('refresh.interval', { n: minutes }), ...lines].filter(Boolean).join('\n');
   btn.setAttribute('aria-label', btn.title);
+  if (canceled) {
+    toast(esc(t('scan.stopped')), 'var(--ink-3)');
+    return;
+  }
   if (results && (manual || Object.values(results).some(r => r.error || r.added))) {
     toast(esc(lines.join(' · ')), Object.values(results).some(r => r.error) ? 'var(--failed)' : 'var(--teal)');
   }
@@ -796,7 +940,95 @@ function showRefresh({ root, minutes, busy, manual, results }) {
 async function pick() { const d = await api.pickFolder(); if (d) openDir(d); }
 
 function renderRecent(list) {
+  st.recent = list || [];
   $('#recent').innerHTML = list.length ? `<h5>${t('ui.recent')}</h5>` + list.slice(0, 6).map((d) => `<button class="rec" data-dir="${esc(d)}"><b>${esc(d.split(/[\\/]/).pop())}</b><span>${esc(d)}</span></button>`).join('') : '';
+}
+
+function renderDiscovered(list) {
+  st.discovered = list || [];
+  const box = $('#discovered');
+  if (!box) return;
+  const recentSet = new Set((st.recent || []).map((d) => d.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()));
+  const filtered = st.discovered.filter((w) => !recentSet.has(w.dir.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase())).slice(0, 5);
+  box.innerHTML = filtered.length
+    ? `<h5>${esc(t('ui.discovered'))}</h5>` + filtered.map((w) => {
+        const dots = (w.agents || []).map((a) => `<i style="--c:${agentColor(a)}" title="${esc(agentName(a))}"></i>`).join('');
+        return `<button class="rec" data-dir="${esc(w.dir)}"><b>${esc(w.name)}</b><span class="rec-path">${esc(w.dir)}</span><span class="rec-meta"><span class="rec-dots">${dots}</span><span>${esc(t('ui.sessionsCount', { n: w.count }))}</span></span></button>`;
+      }).join('')
+    : '';
+}
+
+function renderAliasChips(aliases) {
+  st.aliases = aliases || [];
+  const el = $('#sbAliases');
+  if (!el) return;
+  const chips = st.aliases.map((d) => {
+    const name = d.split(/[\\/]/).filter(Boolean).pop() || d;
+    return `<span class="alias-chip" title="${esc(d)}"><span>+${esc(name)}</span><button type="button" data-rm-alias="${esc(d)}" aria-label="${esc(t('dr.close'))}"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3 3 9"/></svg></button></span>`;
+  }).join('');
+  el.innerHTML = chips + `<button type="button" class="alias-add" id="openAliasBtn">${esc(t('ui.linkFolder'))}</button>`;
+}
+
+async function loadAliases(root) {
+  if (!api.projectAliases || !root) return renderAliasChips([]);
+  try {
+    const r = await api.projectAliases({ root, action: 'list' });
+    if (st.root === root) renderAliasChips(r?.aliases || []);
+  } catch (_) {
+    if (st.root === root) renderAliasChips([]);
+  }
+}
+
+function bindAliasDialog() {
+  const dlg = $('#aliasDialog');
+  if (!dlg) return;
+  const curEl = $('#aliasCurrent'), detEl = $('#aliasDetected');
+  const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  async function paint() {
+    if (!st.root) return;
+    const listRes = await api.projectAliases({ root: st.root, action: 'list' });
+    const aliases = listRes?.aliases || [];
+    renderAliasChips(aliases);
+    curEl.innerHTML = aliases.length
+      ? aliases.map((d) => `<div class="agentCard ok"><div class="cn-row"><i class="cn-dot" style="--c:var(--teal)"></i><div class="cn-info"><div class="cn-top"><b>${esc(d.split(/[\\/]/).filter(Boolean).pop() || d)}</b></div><div class="cn-path" title="${esc(d)}">${esc(d)}</div></div><button type="button" class="abtn cn-disc" data-rm-dlg-alias="${esc(d)}">${esc(t('connect.disconnect'))}</button></div></div>`).join('')
+      : `<div class="cn-empty">${esc(t('ui.linkedNone'))}</div>`;
+    detEl.innerHTML = `<div class="cn-empty">${esc(t('connect.scanning'))}</div>`;
+    const found = await api.discoverWorkspaces?.() || [];
+    renderDiscovered(found);
+    const linked = new Set([norm(st.root), ...aliases.map(norm)]);
+    const candidates = found.filter((w) => !linked.has(norm(w.dir)));
+    detEl.innerHTML = candidates.length
+      ? candidates.map((w) => `<div class="agentCard ready"><div class="cn-row"><span class="rec-dots">${(w.agents || []).map((a) => `<i style="--c:${agentColor(a)}"></i>`).join('')}</span><div class="cn-info"><div class="cn-top"><b>${esc(w.name)}</b><span class="cn-pill">${esc(t('ui.sessionsCount', { n: w.count }))}</span></div><div class="cn-path" title="${esc(w.dir)}">${esc(w.dir)}</div></div><button type="button" class="abtn primary cn-disc" data-add-alias="${esc(w.dir)}">${esc(t('ui.linkAction'))}</button></div></div>`).join('')
+      : `<div class="cn-empty">${esc(t('connect.none'))}</div>`;
+  }
+  async function add(dir) {
+    if (!dir || !st.root) return;
+    const r = await api.projectAliases({ root: st.root, action: 'add', dir });
+    if (r && !r.error) toast(esc(t('toast.aliasAdded')), 'var(--teal)');
+    await paint();
+  }
+  async function remove(dir) {
+    if (!dir || !st.root) return;
+    await api.projectAliases({ root: st.root, action: 'remove', dir });
+    if (dlg.open) await paint();
+    else await loadAliases(st.root);
+  }
+  $('#sbAliases')?.addEventListener('click', (e) => {
+    const rm = e.target.closest('[data-rm-alias]');
+    if (rm) return remove(rm.dataset.rmAlias);
+    if (e.target.closest('#openAliasBtn') && st.root) { dlg.showModal(); paint(); }
+  });
+  $('#closeAlias')?.addEventListener('click', () => dlg.close());
+  $('#aliasClose')?.addEventListener('click', () => dlg.close());
+  $('#aliasBrowse')?.addEventListener('click', async () => { const d = await api.pickFolder(); if (d) await add(d); });
+  dlg.addEventListener('click', (e) => {
+    const r = dlg.getBoundingClientRect();
+    if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close();
+    const addBtn = e.target.closest('[data-add-alias]');
+    if (addBtn) return add(addBtn.dataset.addAlias);
+    const rmBtn = e.target.closest('[data-rm-dlg-alias]');
+    if (rmBtn) return remove(rmBtn.dataset.rmDlgAlias);
+  });
 }
 
 /* ───────────────────────── interaction ───────────────────────── */
@@ -858,6 +1090,8 @@ function bindWelcomeTools() {
   $('#btnExport').popoverTargetElement = menu;
   menu.onbeforetoggle = () => {
     const empty = !st.root || !st.model?.nodes.size;
+    $('#copyBrief').disabled = empty;
+    $('#exportMd').disabled = empty;
     $('#copyMermaid').disabled = empty;
     $('#exportSvg').disabled = empty;
     menu.style.right = (innerWidth - $('#btnExport').getBoundingClientRect().right) + 'px';
@@ -912,6 +1146,20 @@ function bindWelcomeTools() {
     out.push(`<text x="${vw - pad}" y="${vh - 16}" text-anchor="end" font-size="11" fill="${pal.ink3}">Forkline · ${esc(name)}</text></svg>`);
     return out.join('\n');
   }
+  $('#copyBrief').onclick = async () => {
+    menu.hidePopover();
+    try {
+      if (!await api.exportBrief(st.root)) return failed();
+      toast(esc(t('toast.briefCopied')), 'var(--teal)');
+    } catch { failed(); }
+  };
+  $('#exportMd').onclick = async () => {
+    menu.hidePopover();
+    try {
+      const p = await api.exportBrief(st.root, { save: true });
+      if (p) toast(esc(t('toast.exported', { path: p })), 'var(--teal)');
+    } catch { failed(); }
+  };
   $('#copyMermaid').onclick = async () => {
     menu.hidePopover();
     try {
@@ -940,7 +1188,7 @@ function bindWelcomeTools() {
 
 function bindConnectAgents() {
   const dlg = $('#connectDialog'), listEl = $('#agentList'), applyBtn = $('#applyConnect'), restartEl = $('#connectRestart');
-  const LABELS = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI / Antigravity', antigravity: 'Antigravity', cursor: 'Cursor' };
+  const LABELS = { claude: 'Claude Code', 'claude-hook': t('connect.hookTitle'), codex: 'Codex', gemini: 'Gemini CLI / Antigravity', antigravity: 'Antigravity', cursor: 'Cursor' };
   let latest = [];
   function paintBadge(items) {
     const btn = $('#btnConnect');
@@ -970,13 +1218,15 @@ function bindConnectAgents() {
       const disconnect = isConnected ? `<button type="button" class="abtn cn-disc" data-disc="${esc(it.name)}">${esc(t('connect.disconnect'))}</button>` : '';
       const manual = it.status === 'manual' && it.note ? `<div class="cn-manual"><code title="${esc(it.note)}">${esc(it.note)}</code><button type="button" class="abtn" data-copy-cmd="${esc(it.note)}">${esc(t('dr.copy'))}</button></div>` : '';
       const errNote = it.status === 'error' && it.note ? `<div class="cn-err">${esc(it.note)}</div>` : '';
-      return `<div class="agentCard ${statusCls}" style="--c:${agentColor(it.name)}">
+      const label = it.name === 'claude-hook' ? t('connect.hookTitle') : (LABELS[it.name] || agentName(it.name));
+      const subText = it.status === 'missing' ? t('connect.notFound') : (it.name === 'claude-hook' ? t('connect.hookSub') : it.file);
+      return `<div class="agentCard ${statusCls}" style="--c:${agentColor(it.name === 'claude-hook' ? 'claude' : it.name)}">
         <div class="cn-row">
           ${check}
           <i class="cn-dot"></i>
           <div class="cn-info">
-            <div class="cn-top"><b>${esc(LABELS[it.name] || agentName(it.name))}</b><span class="cn-pill ${statusCls}">${esc(statusText)}</span></div>
-            <div class="cn-path">${esc(it.status === 'missing' ? t('connect.notFound') : it.file)}</div>
+            <div class="cn-top"><b>${esc(label)}</b><span class="cn-pill ${statusCls}">${esc(statusText)}</span></div>
+            <div class="cn-path" title="${esc(it.file || '')}">${esc(subText)}</div>
           </div>
           ${disconnect}
         </div>
@@ -1037,25 +1287,176 @@ function bindConnectAgents() {
   return { scan };
 }
 
+function renderMdSafe(raw) {
+  const inline = (s) => esc(s)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+  const lines = String(raw || '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  let inList = false;
+  const closeList = () => { if (inList) { out.push('</ul>'); inList = false; } };
+  for (const line of lines) {
+    const tr = line.trim();
+    if (!tr) { closeList(); continue; }
+    const h = /^(#{1,4})\s+(.+)$/.exec(tr);
+    if (h) { closeList(); out.push(`<h4>${inline(h[2])}</h4>`); continue; }
+    const li = /^[-*]\s+(.+)$/.exec(tr);
+    if (li) {
+      if (!inList) { out.push('<ul>'); inList = true; }
+      out.push(`<li>${inline(li[1])}</li>`);
+      continue;
+    }
+    closeList();
+    out.push(`<p>${inline(tr)}</p>`);
+  }
+  closeList();
+  return out.join('');
+}
+
+function bindUpdateDialog() {
+  const dlg = $('#updateDialog'), verBtn = $('#btnVersion'), titleEl = $('#updateTitle');
+  const verEl = $('#updVer'), dateEl = $('#updDate'), bodyEl = $('#updBody');
+  const progEl = $('#updProgress'), progLbl = $('#updProgLbl'), progPct = $('#updProgPct'), progFill = $('#updProgFill');
+  const statusEl = $('#updStatus'), actionsEl = $('#updActions'), checkBtn = $('#updCheck');
+  if (!dlg || !verBtn) return { open: () => {} };
+
+  let cur = { status: 'idle', currentVersion: st.version || '', version: null, notes: '', date: '', percent: 0, mode: 'manual', error: '' };
+  let changelogCache = null;
+
+  function paintBadge() {
+    const v = cur.currentVersion || st.version || '';
+    if (!v) { verBtn.hidden = true; return; }
+    verBtn.hidden = false;
+    const hasUpdate = ['available', 'downloading', 'downloaded'].includes(cur.status) && cur.version;
+    verBtn.classList.toggle('has-update', hasUpdate);
+    verBtn.classList.toggle('ready', cur.status === 'downloaded');
+    verBtn.textContent = hasUpdate ? `↑ v${cur.version}` : `v${v}`;
+    const tip = cur.status === 'downloaded' ? t('update.ready', { version: 'v' + cur.version })
+      : cur.status === 'downloading' ? t('update.downloading', { version: 'v' + cur.version, pct: cur.percent })
+      : cur.status === 'available' ? t('update.available', { version: 'v' + cur.version })
+      : t('update.changelog');
+    verBtn.title = tip;
+    verBtn.setAttribute('aria-label', tip);
+  }
+
+  function renderDialog() {
+    const hasIncoming = ['available', 'downloading', 'downloaded'].includes(cur.status) && cur.version;
+    if (hasIncoming) {
+      titleEl.textContent = cur.status === 'downloaded'
+        ? t('update.ready', { version: 'v' + cur.version })
+        : cur.status === 'downloading'
+          ? t('update.downloading', { version: 'v' + cur.version, pct: cur.percent })
+          : t('update.available', { version: 'v' + cur.version });
+      verEl.textContent = `v${cur.currentVersion || st.version} → v${cur.version}`;
+      dateEl.textContent = cur.date || '';
+      bodyEl.innerHTML = cur.notes ? renderMdSafe(cur.notes) : `<p class="upd-empty">${esc(t('update.noNotes'))}</p>`;
+    } else {
+      titleEl.textContent = t('update.changelog');
+      verEl.textContent = `v${cur.currentVersion || st.version}`;
+      dateEl.textContent = '';
+      const entries = changelogCache?.entries || [];
+      bodyEl.innerHTML = entries.length
+        ? entries.slice(0, 12).map((en) =>
+            `<section class="upd-entry"><div class="upd-entry-h"><b>v${esc(en.version)}</b>${en.date ? `<span>${esc(en.date)}</span>` : ''}${en.version === (cur.currentVersion || st.version) ? `<i class="upd-cur">current</i>` : ''}</div>${renderMdSafe(en.notes)}</section>`
+          ).join('')
+        : `<p class="upd-empty">${esc(t('update.noNotes'))}</p>`;
+    }
+
+    const isDl = cur.status === 'downloading';
+    progEl.hidden = !isDl;
+    if (isDl) {
+      progLbl.textContent = t('update.downloading', { version: 'v' + cur.version, pct: cur.percent });
+      progPct.textContent = cur.percent + '%';
+      progFill.style.width = cur.percent + '%';
+    }
+
+    checkBtn.disabled = cur.status === 'checking' || isDl;
+    statusEl.textContent = cur.status === 'checking' ? t('update.checking')
+      : cur.status === 'up-to-date' ? t('update.upToDate')
+      : cur.status === 'error' ? t('update.checkFail')
+      : cur.status === 'downloaded' ? t('update.detail')
+      : '';
+
+    if (cur.status === 'downloaded') {
+      actionsEl.innerHTML = `<button type="button" class="pbtn ghost" id="updLater">${esc(t('update.exit'))}</button><button type="button" class="pbtn" id="updRestart">${esc(t('update.restart'))}</button>`;
+    } else if (cur.status === 'available') {
+      actionsEl.innerHTML = `<button type="button" class="pbtn ghost" id="updLater">${esc(t('update.later'))}</button><button type="button" class="pbtn" id="updDownload">${esc(t('update.openDownloads'))}</button>`;
+    } else {
+      actionsEl.innerHTML = `<button type="button" class="pbtn" id="updDone">${esc(t('guide.done'))}</button>`;
+    }
+  }
+
+  async function open() {
+    if (!changelogCache && api.getChangelog) {
+      try { changelogCache = await api.getChangelog(); } catch (_) { changelogCache = { entries: [] }; }
+    }
+    renderDialog();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  api.onUpdate?.((next) => {
+    cur = { ...cur, ...next };
+    paintBadge();
+    if (dlg.open) renderDialog();
+    else if (next.autoOpen) open();
+  });
+
+  verBtn.onclick = open;
+  $('#closeUpdate')?.addEventListener('click', () => dlg.close());
+  checkBtn.onclick = () => api.updateCheck?.();
+  actionsEl.addEventListener('click', (e) => {
+    if (e.target.closest('#updDone') || e.target.closest('#updLater')) dlg.close();
+    else if (e.target.closest('#updRestart')) api.updateInstall?.();
+    else if (e.target.closest('#updDownload')) { api.updateOpenDownloads?.(); dlg.close(); }
+  });
+  dlg.onclick = (e) => {
+    const r = dlg.getBoundingClientRect();
+    if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close();
+  };
+
+  paintBadge();
+  return { open, paintBadge };
+}
+
 function bind() {
   bindWelcomeTools();
   bindWorkspace();
+  bindAliasDialog();
   const connectCtl = bindConnectAgents();
-  window.bindCanvasUX?.({ openConnect: () => $('#btnConnect').click(), refresh: (s) => refresh(s) });
+  const updateCtl = bindUpdateDialog();
+  window.bindCanvasUX?.({ openConnect: () => $('#btnConnect').click(), refresh: (s) => refresh(s), openChangelog: () => updateCtl.open() });
   const refresh = settings => {
-    if (st.root && api.refreshHistory) api.refreshHistory(st.root, settings, I.getLang())
+    if (!st.root || !api.refreshHistory) return;
+    if (!settings && tabs.get(st.root)?.busy) return;
+    api.refreshHistory(st.root, settings, I.getLang())
       .catch(() => toast(esc(t('refresh.failed')), 'var(--failed)'));
   };
   $('#btnRefresh').onclick = () => refresh(false);
   $('#btnRefresh').oncontextmenu = e => { e.preventDefault(); refresh(true); };
+  $('#scanBar')?.addEventListener('click', (e) => {
+    if (e.target.closest('#stopRefresh') && st.root) api.cancelRefresh?.(st.root);
+  });
+  $('#btnFoldParked')?.addEventListener('click', toggleFoldParked);
+  $('#dayLines')?.addEventListener('click', (e) => {
+    const span = e.target.closest('span[data-date]');
+    if (!span || !st.root) return;
+    e.stopPropagation();
+    const date = span.dataset.date;
+    if (st.collapsedDays.has(date)) st.collapsedDays.delete(date);
+    else st.collapsedDays.add(date);
+    saveFoldState();
+    st._layoutKey = '';
+    render();
+  });
   api.onRefresh?.(showRefresh);
+  api.onSystemTheme?.((theme) => applyTheme(theme));
   let drag = null;
   bindMapDrag();
   stage.addEventListener('pointerdown', (e) => {
     if (e.defaultPrevented || ![0,1].includes(e.button) || e.target.closest('#timeline, #drawer, .zoomctl, #empty, #blank, #toasts, #filterChip, #minimapWrap, #multiBar')) return;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
-    drag = { x: e.clientX, y: e.clientY, cx: cam.tx, cy: cam.ty, moved: false, vx: 0, vy: 0, lx: e.clientX, ly: e.clientY, t: performance.now(), target: e.target, viaSpace: st.spacePan || st.handTool };
+    drag = { x: e.clientX, y: e.clientY, cx: cam.tx, cy: cam.ty, moved: false, vx: 0, vy: 0, lx: e.clientX, ly: e.clientY, t: performance.now(), target: e.target, viaSpace: st.spacePan };
     stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener('pointermove', (e) => {
@@ -1066,7 +1467,7 @@ function bind() {
       const now = performance.now(), dt = Math.max(1, now - drag.t);
       drag.vx = (e.clientX - drag.lx) / dt; drag.vy = (e.clientY - drag.ly) / dt;
       drag.lx = e.clientX; drag.ly = e.clientY; drag.t = now;
-      camTo(drag.cx + dx, drag.cy + dy, cam.tk, true);
+      camTo(drag.cx + dx, drag.cy + dy, cam.tk, 'frame');
       st.lastInteract = Date.now();
     }
   });
@@ -1109,14 +1510,6 @@ function bind() {
     st.lastInteract = Date.now();
   }, { passive: false });
 
-  cardsEl.addEventListener('pointermove', (e) => {
-    const c = e.target.closest('.card');
-    if (!c) return;
-    const r = c.getBoundingClientRect();
-    c.style.setProperty('--mx', ((e.clientX - r.left) / r.width) * 100 + '%');
-    c.style.setProperty('--my', ((e.clientY - r.top) / r.height) * 100 + '%');
-  });
-
   let hoveredNode = null;
   const setHoverEdges = (id) => {
     if (hoveredNode === id) return;
@@ -1148,6 +1541,7 @@ function bind() {
       }
       return;
     }
+    if (e.target.closest('[data-unfold-parked]')) { e.stopPropagation(); return toggleFoldParked(); }
     const go = e.target.closest('[data-go]');
     if (go) return select(go.dataset.go, { focus: true });
     const a = e.target.closest('[data-act]');
@@ -1202,12 +1596,13 @@ function bind() {
   $('#zLabel').onclick = resetZoom;
   $('#zFit').onclick = () => fit();
   $('#zHead').onclick = returnToCurrent;
-  const toolPanBtn = $('#toolPan');
-  if (toolPanBtn) toolPanBtn.onclick = () => {
-    st.handTool = !st.handTool;
-    stage.classList.toggle('hand-pan', st.handTool);
-    toolPanBtn.setAttribute('aria-pressed', String(st.handTool));
+  const toolSelectBtn = $('#toolSelect');
+  const setSelectTool = (on) => {
+    st.selectTool = !!on;
+    stage.classList.toggle('select-tool', st.selectTool);
+    toolSelectBtn?.setAttribute('aria-pressed', String(st.selectTool));
   };
+  if (toolSelectBtn) toolSelectBtn.onclick = () => setSelectTool(!st.selectTool);
   $('#blankNew')?.addEventListener('click', () => window.openCreateDialog?.('step', null));
   $('#blankConnect')?.addEventListener('click', () => $('#btnConnect').click());
   $('#tlPrev')?.addEventListener('click', () => { if (st.playing) play(); setCursor(st.cursor - 1); });
@@ -1259,10 +1654,11 @@ function bind() {
     const k = e.key;
     if (k === 'F5') { e.preventDefault(); refresh(false); return; }
     if (k === 'Escape') {
-      if (st.handTool) { st.handTool = false; stage.classList.remove('hand-pan'); $('#toolPan')?.setAttribute('aria-pressed', 'false'); }
+      if (st.selectTool) setSelectTool(false);
       else if (st.sel) closeDrawer();
       else if (st.query || st.agent || st.statusFilter) clearFilter();
     }
+    else if (k === 'v' || k === 'V') setSelectTool(!st.selectTool);
     else if (k === 'a' || k === 'A') $('#tidyMap').click();
     else if (k === 'f' || k === 'F') fit();
     else if (k === 'h' || k === 'H') returnToCurrent();
@@ -1295,6 +1691,12 @@ function bind() {
     stage.classList.remove('space-pan');
   });
 
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver((entries) => {
+      const r = entries[0]?.contentRect;
+      if (r) { stageW = r.width; stageH = r.height; }
+    }).observe(stage);
+  }
   let rz = null;
   window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => st.root && fit(), 120); });
   api.onLog(tabLog);
@@ -1328,8 +1730,11 @@ function chooseLanguage() {
   if (!api) return;
   const ini = await api.initial();
   if (ini.platform) document.documentElement.dataset.platform = ini.platform;
+  if (ini.version) st.version = ini.version;
   I.setLang(ini.lang || (ini.prefs && ini.prefs.lang) || I.detect());
-  applyTheme(ini.prefs?.theme === 'light' ? 'light' : 'dark');
+  const prefTheme = ini.prefs?.theme;
+  const sysTheme = ini.resolvedTheme || (window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  applyTheme(prefTheme === 'light' || prefTheme === 'dark' ? prefTheme : sysTheme);
   const firstRun = window.forkline && !ini.lang && !I.supports(ini.prefs?.lang);
   if (firstRun) {
     $('#languageTitle').textContent = t('ui.chooseLanguage');
@@ -1348,6 +1753,7 @@ function chooseLanguage() {
   applyStatic();
   bind();
   renderRecent(ini.recent || []);
+  if (!ini.offscreen && api.discoverWorkspaces) setTimeout(() => api.discoverWorkspaces().then(renderDiscovered).catch(() => {}), 180);
   if (firstRun) $('#btnHelp').click();
   if (ini.dir) await openDir(ini.dir);
   if (ini.select) setTimeout(() => select(ini.select), 1400);

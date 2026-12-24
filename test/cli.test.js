@@ -163,3 +163,99 @@ test('park --revisit and concurrent reasons show in resume, parked and context',
   assert.match(ctx, /\[codex\] latency concerns/);
   assert.match(ctx, /Revisit when: when team adds backend/);
 });
+
+test('parallel branches show in resume, warn on implicit step, and relink fixes branch placement', () => {
+  const dir = tmp();
+  run(dir, 'init');
+  run(dir, 'step', 'Root', '--after', 'root', '--agent', 'human');
+  run(dir, 'step', 'Track A', '--after', 'S1', '--agent', 'claude');
+  run(dir, 'step', 'Track B', '--after', 'S1', '--agent', 'codex');
+  const res = run(dir, 'resume');
+  assert.match(res, /## Active parallel branches/);
+  assert.match(res, /S2 Track A \(claude\)/);
+  assert.match(res, /S3 Track B \(codex\)/);
+  const s4Out = run(dir, 'step', 'Continue A', '--agent', 'claude');
+  assert.match(s4Out, /after S2/);
+  assert.match(s4Out, /2 parallel branches active/);
+  // Relink S4 onto Track B (S3)
+  assert.match(run(dir, 'relink', 'S4', '--after', 'S3'), /Relinked S4 → after S3/);
+  const nodes = JSON.parse(run(dir, 'show', '--json')).nodes;
+  assert.equal(nodes.find((n) => n.id === 'S4').after, 'S3');
+  // Cycle rejected
+  assert.match(runFail(dir, 'relink', 'S1', '--after', 'S4'), /cannot relink S1/);
+});
+
+test('brief exports full and branch-scoped Markdown decision summaries', () => {
+  const dir = tmp();
+  run(dir, 'init', '--name', 'BriefApp');
+  run(dir, 'decide', 'Storage?', '-o', 'A: SQLite :: local zero-dep', '-o', 'B: Postgres :: needs server');
+  run(dir, 'choose', 'D1.A', '--why', 'offline first');
+  run(dir, 'fail', 'D1.B', '--why', 'too heavy for desktop');
+  run(dir, 'step', 'Build schema', '--after', 'D1.A', '--status', 'done');
+  run(dir, 'note', 'S1', 'Watch WAL size');
+
+  const md = run(dir, 'brief');
+  assert.match(md, /# BriefApp — Decision Brief/);
+  assert.match(md, /SQLite/);
+  assert.match(md, /offline first/);
+  assert.match(md, /too heavy for desktop/);
+  assert.match(md, /Watch WAL size/);
+  assert.match(md, /Forkline/);
+
+  const scoped = run(dir, 'brief', 'D1.A');
+  assert.match(scoped, /Branch scope: D1\.A/);
+  assert.match(scoped, /Postgres/); // sibling option preserved in decision trade-off
+  assert.ok(!scoped.includes('Watch WAL size'));
+});
+
+test('hook precompact prints active tips inside project and stays silent outside', () => {
+  const outside = tmp();
+  assert.equal(run(outside, 'hook', 'precompact').trim(), '');
+
+  const dir = tmp();
+  run(dir, 'init', '--name', 'HookApp');
+  run(dir, 'step', 'Core engine', '--after', 'root', '--agent', 'claude');
+  const out = run(dir, 'hook', 'precompact');
+  assert.match(out, /\[Forkline PreCompact\] Project: HookApp/);
+  assert.match(out, /S1/);
+  assert.match(out, /forkline_resume/);
+});
+
+test('setup claude-hook installs idempotently, preserves existing hooks, backs up and removes cleanly', () => {
+  const fakeHome = tmp();
+  const claudeDir = path.join(fakeHome, '.claude');
+  fs.mkdirSync(claudeDir, { recursive: true });
+  const settingsPath = path.join(claudeDir, 'settings.json');
+  fs.writeFileSync(settingsPath, JSON.stringify({
+    model: 'sonnet',
+    hooks: {
+      PreCompact: [{ matcher: 'custom', hooks: [{ type: 'command', command: 'echo keep-me' }] }]
+    }
+  }, null, 2));
+
+  const prev = process.env.FORKLINE_HOME;
+  process.env.FORKLINE_HOME = fakeHome;
+  try {
+    const Setup = require('../lib/setup');
+    const added = Setup.run({ only: ['claude-hook'] });
+    assert.equal(added[0].status, 'added');
+    assert.ok(fs.existsSync(settingsPath + '.forkline-backup'));
+    const cfg1 = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    assert.equal(cfg1.model, 'sonnet');
+    assert.equal(cfg1.hooks.PreCompact.length, 2);
+    assert.equal(cfg1.hooks.PreCompact[0].hooks[0].command, 'echo keep-me');
+    assert.match(cfg1.hooks.PreCompact[1].hooks[0].command, /hook precompact/);
+
+    const ok = Setup.run({ only: ['claude-hook'] });
+    assert.equal(ok[0].status, 'ok');
+
+    const removed = Setup.run({ only: ['claude-hook'], remove: true });
+    assert.equal(removed[0].status, 'removed');
+    const cfg2 = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    assert.equal(cfg2.hooks.PreCompact.length, 1);
+    assert.equal(cfg2.hooks.PreCompact[0].hooks[0].command, 'echo keep-me');
+  } finally {
+    if (prev === undefined) delete process.env.FORKLINE_HOME;
+    else process.env.FORKLINE_HOME = prev;
+  }
+});

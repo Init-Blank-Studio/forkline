@@ -27,23 +27,32 @@
     keys: '<svg viewBox="0 0 16 16"><rect x="1.8" y="3.8" width="12.4" height="8.4" rx="1.6"/><path d="M4.5 6.8h1M7.5 6.8h1M10.5 6.8h1M4.8 9.6h6.4"/></svg>',
     row: '<svg viewBox="0 0 16 16"><path d="M2 8h12" opacity=".45"/><rect x="3" y="4.5" width="3.5" height="7" rx=".8"/><rect x="9.5" y="5.5" width="3.5" height="5" rx=".8"/></svg>',
     col: '<svg viewBox="0 0 16 16"><path d="M8 2v12" opacity=".45"/><rect x="4.5" y="3" width="7" height="3.5" rx=".8"/><rect x="5.5" y="9.5" width="5" height="3.5" rx=".8"/></svg>',
-    reset: '<svg viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.3-3.3L2.8 6.4M2.8 3v3.4h3.4"/></svg>'
+    reset: '<svg viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.3-3.3L2.8 6.4M2.8 3v3.4h3.4"/></svg>',
+    note: '<svg viewBox="0 0 16 16"><path d="M3 3h10v7.5L10.5 13H3Z"/><path d="M5.5 6.2h5M5.5 8.8h3.2"/></svg>',
+    brief: '<svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12.5 5.5v8h-8.5Z"/><path d="M9.5 2.5v3h3M6 8.2h4M6 10.7h2.8"/></svg>',
+    fold: '<svg viewBox="0 0 16 16"><path d="M2 8s2.4-4 6-4 6 4 6 4-2.4 4-6 4-6-4-6-4Z"/><circle cx="8" cy="8" r="1.8"/></svg>',
+    folder: '<svg viewBox="0 0 16 16"><path d="M2.2 4.5A1.3 1.3 0 0 1 3.5 3.2h2.4l1.2 1.3h5.4A1.3 1.3 0 0 1 13.8 5.8v5.7a1.3 1.3 0 0 1-1.3 1.3h-9a1.3 1.3 0 0 1-1.3-1.3Z"/></svg>',
+    sparkles: '<svg viewBox="0 0 16 16"><path d="M8 2.2 9.4 6.6 13.8 8 9.4 9.4 8 13.8 6.6 9.4 2.2 8 6.6 6.6Z"/></svg>'
   };
 
   let menuActions = [];
+  let ctxIdx = -1;
 
   function hideCtxMenu() {
     const menu = $('#ctxMenu');
     if (menu) { menu.hidden = true; menu.replaceChildren(); }
     menuActions = [];
+    ctxIdx = -1;
   }
   window.hideCtxMenu = hideCtxMenu;
 
-  function openCtxMenu(x, y, items) {
+  function openCtxMenu(x, y, items, header) {
     const menu = $('#ctxMenu');
     if (!menu || !items.length) return hideCtxMenu();
     menuActions = [];
-    const html = items.map((it) => {
+    ctxIdx = -1;
+    const headHtml = header ? `<div class="ctxHead">${header}</div>` : '';
+    const html = headHtml + items.map((it) => {
       if (it === '---') return '<div class="ctxSep"></div>';
       const idx = menuActions.push(it.run) - 1;
       return `<button type="button" role="menuitem" class="ctxItem${it.danger ? ' danger' : ''}" data-ctx="${idx}"${it.disabled ? ' disabled' : ''}>
@@ -69,9 +78,28 @@
     });
   }
 
+  function copyBrief(focus = null) {
+    if (!st.root || !api.exportBrief) return;
+    api.exportBrief(st.root, focus ? { focus } : undefined)
+      .then((ok) => toast(esc(t(ok ? 'toast.briefCopied' : 'toast.exportFail')), ok ? 'var(--teal)' : 'var(--failed)'))
+      .catch(() => toast(esc(t('toast.exportFail')), 'var(--failed)'));
+  }
+
+  function buildMultiMenu() {
+    return [
+      { ico: ICO.row, label: t('mb.alignRow'), run: () => alignSelected('row') },
+      { ico: ICO.col, label: t('mb.alignCol'), run: () => alignSelected('col') },
+      { ico: ICO.reset, label: t('mb.resetPos'), run: () => alignSelected('reset') },
+      '---',
+      { ico: ICO.brief, label: t('ui.brief'), run: () => copyBrief() },
+      { ico: ICO.fail, label: t('ui.clearFilter'), run: () => pickBlocks([]) }
+    ];
+  }
+
   function buildNodeMenu(n) {
     const items = [];
     const live = st.live;
+    const addNoteItem = () => ({ ico: ICO.note, label: t('ctx.addNote'), run: () => { select(n.id); renderDrawer(); setTimeout(() => $('#noteIn')?.focus(), 40); } });
     if (n.type === 'option') {
       if (live) {
         if (n.status !== 'chosen') items.push({ ico: ICO.check, label: t(n.status === 'proposed' ? 'act.choose' : 'act.revive'), run: () => mutateStatus(n.id, 'choose') });
@@ -81,9 +109,12 @@
         items.push('---');
         items.push({ ico: ICO.step, label: t('ctx.addStepAfter'), run: () => window.openCreateDialog?.('step', n.id) });
         items.push({ ico: ICO.decide, label: t('ctx.addDecisionAfter'), run: () => window.openCreateDialog?.('decide', n.id) });
+        items.push({ ico: ICO.link, label: t('ctx.connectFrom'), run: () => setLinkMode(true, n.id) });
+        items.push(addNoteItem());
         items.push({ ico: ICO.edit, label: t('dr.edit'), run: () => { select(n.id); st.editing = n.id; renderDrawer(); } });
         items.push('---');
       }
+      items.push({ ico: ICO.brief, label: t('ctx.copyBranchBrief'), run: () => copyBrief(n.id) });
       items.push({ ico: ICO.copy, label: t('ctx.copyPrompt'), run: async () => { await api.copy(agentPrompt(n)); toast(`<span>${t('toast.copied')}</span>`, 'var(--teal)'); } });
       items.push({ ico: ICO.focus, label: t('ctx.center'), run: () => select(n.id, { focus: true }) });
       return items;
@@ -100,9 +131,11 @@
         items.push({ ico: ICO.decide, label: t('ctx.addDecisionAfter'), run: () => window.openCreateDialog?.('decide', n.id) });
         items.push({ ico: ICO.link, label: t('ctx.connectFrom'), run: () => setLinkMode(true, n.id) });
         if (M.predecessors(n).length) items.push({ ico: ICO.detach, label: t('act.detach'), danger: true, run: () => detachBlock(n.id) });
+        items.push(addNoteItem());
         items.push({ ico: ICO.edit, label: t('dr.edit'), run: () => { select(n.id); st.editing = n.id; renderDrawer(); } });
         items.push('---');
       }
+      items.push({ ico: ICO.brief, label: t('ctx.copyBranchBrief'), run: () => copyBrief(n.id) });
       items.push({ ico: ICO.copy, label: t('ctx.copyPrompt'), run: async () => { await api.copy(agentPrompt(n)); toast(`<span>${t('toast.copied')}</span>`, 'var(--teal)'); } });
       items.push({ ico: ICO.focus, label: t('ctx.center'), run: () => select(n.id, { focus: true }) });
       return items;
@@ -114,9 +147,11 @@
       items.push({ ico: ICO.decide, label: t('ctx.addDecisionAfter'), run: () => window.openCreateDialog?.('decide', n.id) });
       items.push({ ico: ICO.link, label: t('ctx.connectFrom'), run: () => setLinkMode(true, n.id) });
       if (M.predecessors(n).length) items.push({ ico: ICO.detach, label: t('act.detach'), danger: true, run: () => detachBlock(n.id) });
+      items.push(addNoteItem());
       items.push({ ico: ICO.edit, label: t('dr.edit'), run: () => { select(n.id); st.editing = n.id; renderDrawer(); } });
       items.push('---');
     }
+    items.push({ ico: ICO.brief, label: t('ctx.copyBranchBrief'), run: () => copyBrief(n.id) });
     items.push({ ico: ICO.copy, label: t('ctx.copyPrompt'), run: async () => { await api.copy(agentPrompt(n)); toast(`<span>${t('toast.copied')}</span>`, 'var(--teal)'); } });
     items.push({ ico: ICO.focus, label: t('ctx.center'), run: () => select(n.id, { focus: true }) });
     return items;
@@ -132,6 +167,12 @@
     items.push({ ico: ICO.tidy, label: t('ui.tidyMap'), kbd: 'A', run: () => $('#tidyMap').click() });
     items.push({ ico: ICO.fit, label: t('cmd.fit'), kbd: 'F', run: () => fit() });
     items.push({ ico: ICO.focus, label: t('cmd.heading'), kbd: 'H', run: () => returnToCurrent() });
+    items.push('---');
+    items.push({ ico: ICO.brief, label: t('ui.brief'), run: () => copyBrief(), disabled: !st.model?.nodes.size });
+    items.push({ ico: ICO.fold, label: t(st.hideParked ? 'ui.showParked' : 'ui.foldParked'), run: () => window.toggleFoldParked?.() });
+    if (st.collapsedDays?.size) items.push({ ico: ICO.reset, label: t('ui.expandDays'), run: () => window.expandAllDays?.() });
+    if (api.projectAliases) items.push({ ico: ICO.folder, label: t('ui.linkFolders'), run: () => $('#openAliasBtn')?.click() });
+    if (api.refreshHistory) items.push({ ico: ICO.refresh, label: t('ui.refresh'), kbd: 'F5', run: () => $('#btnRefresh')?.click() });
     return items;
   }
 
@@ -327,12 +368,17 @@
       add('fit', t('cmd.fit'), ICO.fit, 'F', () => fit(), !!st.root);
       add('heading', t('cmd.heading'), ICO.focus, 'H', () => returnToCurrent(), !!st.root);
       add('theme', document.documentElement.dataset.theme === 'light' ? t('ui.dark') : t('ui.light'), ICO.theme, '', () => $('#btnTheme').click(), true);
+      add('brief', t('ui.brief'), ICO.brief, '', () => $('#copyBrief')?.click(), !!(st.root && st.model?.nodes.size));
+      add('export-md', t('ui.exportMd'), ICO.brief, '', () => $('#exportMd')?.click(), !!(st.root && st.model?.nodes.size));
       add('mermaid', t('ui.mermaid'), ICO.mermaid, '', () => $('#copyMermaid').click(), !!(st.root && st.model?.nodes.size));
       add('svg', t('cmd.exportSvg'), ICO.png, '', () => $('#exportSvg').click(), !!(st.root && st.model?.nodes.size));
       add('png', t('ui.png'), ICO.png, '', () => $('#exportPng').click(), !!(st.root && st.model?.nodes.size));
+      add('fold-parked', t(st.hideParked ? 'ui.showParked' : 'ui.foldParked'), ICO.fold, '', () => window.toggleFoldParked?.(), !!st.root);
+      add('expand-days', t('ui.expandDays'), ICO.reset, '', () => window.expandAllDays?.(), !!(st.root && st.collapsedDays?.size));
       add('minimap', t('ui.minimap'), ICO.fit, 'M', () => $('#btnMinimap')?.click(), !!st.root);
-      add('hand-pan', t('cmd.handTool'), ICO.focus, '', () => $('#toolPan')?.click(), true);
+      add('select-tool', t('cmd.selectTool'), ICO.fit, 'V', () => $('#toolSelect')?.click(), !!st.root);
       add('refresh', t('ui.refresh'), ICO.refresh, 'F5', () => hooks.refresh?.(false), !!(st.root && api.refreshHistory));
+      add('changelog', t('cmd.changelog'), ICO.sparkles, '', () => hooks.openChangelog?.(), true);
       add('shortcuts', t('ui.shortcuts'), ICO.keys, '?', () => $('#btnHelp').click(), true);
       return list;
     }
@@ -437,7 +483,13 @@
       e.preventDefault();
       const hit = e.target.closest('[data-id]');
       if (hit && st.model?.nodes.has(hit.dataset.id)) {
-        openCtxMenu(e.clientX, e.clientY, buildNodeMenu(st.model.nodes.get(hit.dataset.id)));
+        const id = hit.dataset.id;
+        if (st.live && mapSelection.size >= 2 && mapSelection.has(id)) {
+          openCtxMenu(e.clientX, e.clientY, buildMultiMenu(), `<span class="ctxHeadTtl">${esc(t('mb.selected', { n: mapSelection.size }))}</span>`);
+        } else {
+          const n = st.model.nodes.get(id);
+          openCtxMenu(e.clientX, e.clientY, buildNodeMenu(n), `<span class="sid">${esc(n.id)}</span><span class="ctxHeadTtl">${esc(n.title)}</span>`);
+        }
       } else {
         openCtxMenu(e.clientX, e.clientY, buildCanvasMenu());
       }
@@ -445,11 +497,27 @@
     const ctx = $('#ctxMenu');
     ctx?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-ctx]');
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       const fn = menuActions[+btn.dataset.ctx];
       hideCtxMenu();
       fn?.();
     });
+    window.addEventListener('keydown', (e) => {
+      if (!ctx || ctx.hidden) return;
+      const btns = [...ctx.querySelectorAll('.ctxItem:not(:disabled)')];
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); hideCtxMenu(); return; }
+      if (!btns.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const dir = e.key === 'ArrowDown' ? 1 : -1;
+        ctxIdx = ctxIdx < 0 ? (dir > 0 ? 0 : btns.length - 1) : (ctxIdx + dir + btns.length) % btns.length;
+        btns.forEach((b, i) => b.classList.toggle('on', i === ctxIdx));
+        btns[ctxIdx]?.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && ctxIdx >= 0 && btns[ctxIdx]) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        btns[ctxIdx].click();
+      }
+    }, true);
     document.addEventListener('pointerdown', (e) => {
       if (ctx && !ctx.hidden && !e.target.closest('#ctxMenu')) hideCtxMenu();
     }, true);

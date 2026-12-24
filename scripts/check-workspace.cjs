@@ -38,8 +38,12 @@ app.whenReady().then(async()=>{
       for(const type of ['mousePressed','mouseReleased']) await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,...p,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
       await wait(120);
     };
-    assert.equal(await js("document.documentElement.dataset.theme"),'dark');
+    const expectedInitial = require('electron').nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+    assert.equal(await js("document.documentElement.dataset.theme"), expectedInitial);
     await click('#btnTheme');
+    const toggledTheme = expectedInitial === 'dark' ? 'light' : 'dark';
+    assert.equal(await js("document.documentElement.dataset.theme"), toggledTheme);
+    if (toggledTheme !== 'light') await click('#btnTheme');
     assert.equal(await js("document.documentElement.dataset.theme"),'light');
     assert.equal(await js("getComputedStyle(document.body).backgroundColor"),'rgb(243, 245, 250)');
     assert.equal(JSON.parse(fs.readFileSync(path.join(home,'prefs.json'))).theme,'light');
